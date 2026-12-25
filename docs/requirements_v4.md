@@ -3028,3 +3028,10 @@ Revise#451 (Pack, 2026-12-08: "when filter is applied in card list, i cannot unf
 Revise#452 (Pack, 2026-12-08: room logs for Eclipse — "can you see the log from this plays?") — v5.88.
 - Room 4W8ZQ7 replayed (GameLog.from on the stored entries): OPS.mentalCheck asked again for characters that still had an unanswered over-Mental decision, because every answer's "then" runs mentalCheck. Fix (14-battle): skip a character with a pending decision ref {overMental, ch}.
 - AQ-050 done. Engine test "Revise#452" (405 in all). Old logs with this situation replay differently from that point.
+
+Revise#453 (Pack, 2026-12-25: the story of Saga 1–4 "merge it on sm-aqa.netlify.app for logged-in user" · "host on netlify (same as before) but updated based on github" · "publish as version 6") — v6.00.
+- src/story.html → dist/…/story.html: login check only. It reads story/ = {v, main, idx} from the database after the login; the text is not in the site or in the repository (.gitignore: story-content.json).
+- index.html #hdrStory (header button) and #homeStory (Home card) have data-member; 08-account.js hdr() shows them only while an account is logged in.
+- Database rule to add under rules: "story", read for approved accounts and the owner, write for the owner.
+- Hosting: netlify.toml + requirements.txt; Netlify builds the main branch of GitHub. Drag and drop is no longer used.
+- Test: tests/story_ui.js.

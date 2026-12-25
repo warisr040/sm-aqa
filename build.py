@@ -18,6 +18,7 @@ Writes
   docs/requirements_v4.html       readable copy of docs/requirements_v4.md (tools/requirements_html.py)
   dist/…/assets/rules.js          v4 rule database (tools/rules_compile.py; read by the v4 engine, not used by the v3 table)
   dist/…/coverage.html            card rule coverage (which cards / lines the v4 table runs by itself)
+  dist/…/story.html               story page (src/story.html): login check only, the text is read from the database
   dist/…/table.html               v4 game table (src/table4/ + src/engine/ → assets/table.js, assets/table.css); index.html is not changed
 """
 import base64, hashlib, html, json, re, shutil, sys, unicodedata, zipfile
@@ -239,6 +240,8 @@ def main():
     (OUT / "table.html").write_text((SRC / "table4" / "page.html").read_text(encoding="utf-8").replace("@VER", t_ver), encoding="utf-8")
     # card rule coverage page (Revise#049: on the site, not in Excel)
     (OUT / "coverage.html").write_text((SRC / "coverage" / "page.html").read_text(encoding="utf-8").replace("@VER", t_ver), encoding="utf-8")
+    # Story page for logged-in players (Pack, Revise#453): the text is not in the site or in this repository, it is at story/ in the database
+    shutil.copy(SRC / "story.html", OUT / "story.html")
     # browser tab / home-screen icon (Pack's image, cropped by tools — see assets/favicon/)
     for f in (ASSETS / "favicon").glob("*"): shutil.copy(f, OUT / f.name)
     (OUT / "site.webmanifest").write_text(json.dumps({"name": "Aquarian Age Thailand Fan-site", "short_name": "AA Thailand", "start_url": "index.html", "display": "standalone",

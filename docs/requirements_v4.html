@@ -1984,7 +1984,13 @@ header{position:static}}
 <div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- Test: tests/filter_panel_ui.js.</div></div>
 <div class="blk item by-pack" data-sec="s-22" style="--lvl:0"><div class="ln"><a class="ref rvl" id="r-452" href="#r-452">Revise#452</a> (Pack, 2026-12-08: room logs for Eclipse — &quot;can you see the log from this plays?&quot;) — v5.88.</div></div>
 <div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- Room 4W8ZQ7 replayed (GameLog.from on the stored entries): OPS.mentalCheck asked again for characters that still had an unanswered over-Mental decision, because every answer&#x27;s &quot;then&quot; runs mentalCheck. Fix (14-battle): skip a character with a pending decision ref {overMental, ch}.</div></div>
-<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- AQ-050 done. Engine test &quot;<a class="ref rvl" href="#r-452">Revise#452</a>&quot; (405 in all). Old logs with this situation replay differently from that point.</div></div><div id="empty" class="empty hide">Nothing matches.</div></main></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- AQ-050 done. Engine test &quot;<a class="ref rvl" href="#r-452">Revise#452</a>&quot; (405 in all). Old logs with this situation replay differently from that point.</div></div>
+<div class="blk item by-pack" data-sec="s-22" style="--lvl:0"><div class="ln"><a class="ref rvl" id="r-453" href="#r-453">Revise#453</a> (Pack, 2026-12-25: the story of Saga 1–4 &quot;merge it on sm-aqa.netlify.app for logged-in user&quot; · &quot;host on netlify (same as before) but updated based on github&quot; · &quot;publish as version 6&quot;) — v6.00.</div></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- src/story.html → dist/…/story.html: login check only. It reads story/ = {v, main, idx} from the database after the login; the text is not in the site or in the repository (.gitignore: story-content.json).</div></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- index.html #hdrStory (header button) and #homeStory (Home card) have data-member; 08-account.js hdr() shows them only while an account is logged in.</div></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- Database rule to add under rules: &quot;story&quot;, read for approved accounts and the owner, write for the owner.</div></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- Hosting: netlify.toml + requirements.txt; Netlify builds the main branch of GitHub. Drag and drop is no longer used.</div></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- Test: tests/story_ui.js.</div></div><div id="empty" class="empty hide">Nothing matches.</div></main></div>
 <footer>Made from docs/requirements_v4.md by tools/requirements_html.py — edit the .md, then run python3 build.py.</footer>
 <script>
 (function(){

@@ -1,5 +1,15 @@
 [
  {
+  "v": "6.00",
+  "date": "2026-12-25",
+  "title": "Story of Saga 1–4 for logged-in players · the site is now built from GitHub",
+  "items": [
+   "New: <b>Story</b> (Pack, Revise#453). Log in and a Story button appears at the top and on the Home page. It has the main story of Saga 1–4 in short points, and a page for each topic, faction and character, with card pictures where a card is known.",
+   "The story is only for logged-in players: the text is kept in the login-protected database, not in the site's files.",
+   "Behind the scenes: the site is now built by Netlify from its GitHub repository. The address, your decks and your account stay the same."
+  ]
+ },
+ {
   "v": "5.88",
   "date": "2026-12-08",
   "title": "エクリプス: power cards discarded too many times",
