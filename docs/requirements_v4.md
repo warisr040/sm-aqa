@@ -3035,3 +3035,9 @@ Revise#453 (Pack, 2026-12-25: the story of Saga 1–4 "merge it on sm-aqa.netlif
 - Database rule to add under rules: "story", read for approved accounts and the owner, write for the owner.
 - Hosting: netlify.toml + requirements.txt; Netlify builds the main branch of GitHub. Drag and drop is no longer used.
 - Test: tests/story_ui.js.
+
+Revise#454 (Pack, 2026-12-25: "somehow story opened too slow" · "lets remove the login check page. but do not show the tab") — v6.01.
+- Measured on the live site: the first opening took 29 s (login service, then 1 MB from the database without compression), the second 1.2 s.
+- src/story.html is now the finished page with its text (about 180 KB compressed): no Firebase, no login check. An inline script shows the wanted page as soon as its section has arrived. robots noindex.
+- #hdrStory and #homeStory stay hidden for logged-out visitors (data-member, unchanged).
+- story/ in the database is no longer read by the site.

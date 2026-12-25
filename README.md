@@ -21,8 +21,6 @@ change of the `main` branch. So: work on a branch, open a pull request, check it
 pull request; opening it needs a login to the owner's Netlify team. A build that fails does not touch the live site. Do not drag a folder onto Netlify any more:
 the next merge would replace it. To go back to an older version: Netlify → Deploys → pick the older deploy → Publish deploy.
 
-The story text (`story-content.json`) is never put here: this repository is public and the story is for logged-in players.
-
 ## Layout
 
 | Path | What it is |
@@ -38,7 +36,7 @@ The story text (`story-content.json`) is never put here: this repository is publ
 | `src/js/05-sheet.js` | Card details panel, shared click handling |
 | `src/js/06-template.js` | Deck templates (Template #1 Full Deck, Template #2 Characters Only) |
 | `src/js/07-app.js` | Tabs (Home, Card List, Rulebook, Deck Builder, Game Table, Changelog), Home page buttons, phone layout switch, Rules language, keyboard, starry background, start-up |
-| `src/story.html` | Story page for logged-in players (Revise#453): checks the login, then reads the text from `story/` in the database |
+| `src/story.html` | Story page (Revise#453 / #454): 333 pages in one file, made by a separate story builder. It opens without a login; only the button and the Home card are hidden from logged-out visitors |
 | `src/partials/help.html` | Deck Builder "How to use" guide (Thai) |
 | `src/rules_content.py` | Bilingual rules guide (JP / EN) |
 | `assets/firebase-config.js` | Firebase web config for online rooms on the Game Table (`window.AA_FIREBASE = {...}`); without it only test rooms work |
@@ -58,7 +56,7 @@ The story text (`story-content.json`) is never put here: this repository is publ
 | `tests/pile_target_ui.js` | Game Table: a target that lies in a pile — the pile is blue, the card inside has “Choose” (Revise#448): `node tests/pile_target_ui.js` |
 | `tests/world_deck_ui.js` | Game Table: 世界 ×4 — a WIZ-DOM card declared from the deck viewer, once a turn (Revise#449): `node tests/world_deck_ui.js` |
 | `tests/filter_panel_ui.js` | Card List: an open filter panel closes when the user turns to the cards (Revise#451): `node tests/filter_panel_ui.js` |
-| `tests/story_ui.js` | Story button and card only while logged in; `story.html` for each kind of login, with a stand-in for Firebase (Revise#453): `node tests/story_ui.js` |
+| `tests/story_ui.js` | Story button and card only while logged in; `story.html` opens at once without login or database (Revise#453 / #454): `node tests/story_ui.js` |
 | `src/coverage/page.html` | Card rule coverage page (`coverage.html`): status of every card from `rules.js`, lines still done by hand |
 | `tools/rules_compile.py` | v4 rule database compiler: every card of the card list → `dist/…/assets/rules.js` (run by build.py; prints the coverage report) |
 | `tests/engine/run.js` | v4 engine tests: `node tests/engine/run.js` (unit, rules B2–B6 in `rules_tests.js`, scenarios in `tests/engine/scenarios/`, random legal games, real card list after `python3 build.py`) |

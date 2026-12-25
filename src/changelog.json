@@ -1,5 +1,14 @@
 [
  {
+  "v": "6.01",
+  "date": "2026-12-25",
+  "title": "Story opens much faster",
+  "items": [
+   "The Story page no longer waits for the login service and the database (Pack, Revise#454). The first opening could take up to half a minute.",
+   "The Story button and card are still shown only while you are logged in."
+  ]
+ },
+ {
   "v": "6.00",
   "date": "2026-12-25",
   "title": "Story of Saga 1–4 for logged-in players · the site is now built from GitHub",
