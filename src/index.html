@@ -96,6 +96,7 @@
       <li><b>Build a deck</b><span>Add cards in the Deck Builder; it is saved in a deck slot.</span></li>
       <li><b>Play</b><span>Open the Game Table, choose your deck and play.</span></li>
     </ol>
+    <button type="button" class="contact-btn" id="homeContact" title="Send a message to the site owner">✉ Contact us</button>
     <a class="hmanual" id="homeManual" href="manual.html"><b>📖 User Manual</b><span>Step-by-step guide to the whole site, in English and Thai (คู่มือการใช้งาน ภาษาไทย / English).</span><i aria-hidden="true">Open</i></a>
     <div class="hcards">
       <article class="hcard">
@@ -221,7 +222,8 @@
     <div id="clChanges"><p class="note">What changed on Aquarian Age Thailand Fan-site, newest first.</p>
     <div class="clist"><!--@CHANGELOG--></div></div>
     <div id="clBugs" hidden><p class="note">Card reports sent from the site, one ticket each: what was reported, how it was broken down, the cause, the fix, how it was checked, and captures before and after. Done tickets are closed. Card pictures are blank in the captures (outside images were blocked while capturing).</p>
-    <div class="tklist"><!--@TICKETS--></div></div>
+    <div class="tkflt" id="tkFlt"><div class="seg" role="group" aria-label="Which bug reports to show"><button type="button" data-tkflt="all" aria-pressed="true">All reports</button><button type="button" data-tkflt="mine" aria-pressed="false">My reports</button></div><span class="tkfn" id="tkFltNote" aria-live="polite"></span></div>
+    <div class="tklist" id="tkList"><!--@TICKETS--></div></div>
   </section>
 </main>
 

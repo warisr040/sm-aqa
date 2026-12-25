@@ -180,7 +180,7 @@
     const under = ch.stack.slice(0, -1), n = under.length;
     const unders = under.map((id, i) => thumb(id, "und", "", `--d:${n - i};z-index:${i + 1}`)).join("");
     const brk = n ? `<span class="stk" title="${esc(ch.stack.map((id, i) => `${i + 1}. ${i ? "Break" : "Character"}: ${nameOf(id)}`).join("\n"))}">${ch.stack.length}</span>` : "";
-    const skills = Object.keys(st.skills).filter(k => AA4.SKILLS[k] && !AA4.SKILLS[k].todo).map(k => AA4.SKILLS[k].en.replace("▼ ", "▼") + (k === "bind" && st.bindList && new Set(st.bindList).size > 1 ? " " + [...new Set(st.bindList)].sort((x, y) => x - y).join(" / ") : typeof st.skills[k] === "number" ? " " + st.skills[k] : "")).slice(0, 4).join(" · ");   // with the value now: "Charge 6" (Charge X worked out — Pack, 2026-11-07)
+    const skills = Object.keys(st.skills).filter(k => AA4.SKILLS[k] && !AA4.SKILLS[k].todo).flatMap(k => (st.skillList && st.skillList[k] && st.skillList[k].length ? AA4.skillWords(k, st.skillList[k]) : [AA4.SKILLS[k].en.replace("▼ ", "▼") + (typeof st.skills[k] === "number" ? " " + st.skills[k] : "")])).slice(0, 5).join(" · ");   // with the value now: "Charge 6" (Charge X worked out — Pack, 2026-11-07); Draw / Charge / Bind / Boost one by one: "2 × Charge 1 · Charge 2" (Pack, Revise#429)
     const pw = ch.power.length, mental = st.se;
     const drag = AA4.isControlled(S.chars[chId]) && TB.mySeats().includes(S.chars[chId].owner) ? " draggable" : "";
     // the details (stats, power cards, permanents, skills) sit to the right of the card; the highlight box holds both (Pack, Revise#113)
@@ -202,11 +202,20 @@
     return `<div class="party" style="--n:${n};--sn:${sn}">${pu}<div class="ptop">${charHTML(list[list.length - 1])}</div></div>`;
   }
 
+  /** Targets that lie in a pile: say which pile to open (Revise#448). */
+  TB.pileHint = S => {
+    const names = { damage: "Damage Pile", discard: "Discard Pile", removed: "Removed pile" }, found = [];
+    for (const k of R.tgt) { if (!k.startsWith("card:")) continue; const c = S.cards[k.slice(5)]; if (c && names[c.place.z]) { const t = `${S.players[c.place.seat] ? S.players[c.place.seat].name + "'s " : ""}${names[c.place.z]}`; if (!found.includes(t)) found.push(t); } }
+    return found.length ? ` — open ${found.join(" / ")} (blue border) and click the card` : "";
+  };
   /* ---------- a board ---------- */
   function pile(seat, z, label) {
     const p = R.V.players[seat], list = p.zones[z], n = list.length;
     const top = z === "deck" ? null : list[n - 1];
-    const tgt = z === "deck" && R.tgt.has("seat:" + seat) ? " tgt" : "";
+    // a pile that holds a card you may choose is blue too (Revise#448, the report on コール・スピリット): the choice is made inside it,
+    // and nothing on the field showed where to click
+    const holds = z !== "deck" && list.some(id => R.tgt.has("card:" + id));
+    const tgt = (z === "deck" && R.tgt.has("seat:" + seat)) || holds ? " tgt" : "";
     const warn = z === "damage" && n >= 8 ? " warn" : "";
     const hiddenTop = z === "discard" && n > 0 && !(top && R.V.cards[top] && R.V.cards[top].key);   // the Discard Pile is face down (Revise#112): its sleeve, in a bold grey frame (Pack, Revise#127)
     const flipTop = z === "deck" && R.V.deckTop && R.V.deckTop[seat] ? info(R.V.deckTop[seat]) : null;   // a turned-over deck shows its top card (Revise#132)
@@ -220,7 +229,8 @@
       chg = `<span class="deckb"><span class="dkb chg" title="Charge: up to ${total} power card${total === 1 ? "" : "s"} from the deck per turn${left}">⚡${total}</span><span class="dkb drw" title="Draw: ${ps.draw} card${ps.draw === 1 ? "" : "s"} in the Draw Phase">✋${ps.draw}</span></span>`;
     }
     const can = z === "deck" && R.charge.on && seat === R.viewer && R.charge.deckLeft ? " can" : "";
-    return `<div class="pilew"><div class="pile ${z}${tgt}${warn}${can}" data-pile="${z}" data-seat="${seat}" title="${esc(label)}: ${n}${z === "deck" ? "" : " — click to look"}"><span class="pl">${label}</span>${inner}${chg}<span class="pn">${n}</span></div></div>`;   // Charge / Draw at the top inside the deck's frame (Pack, Revise#208)
+    const world = z === "deck" && seat === R.viewer && R.S.stage === "play" && AA4.deckPlayOn(R.S, db, seat);   // 世界 ×4 (Revise#449): the deck may be opened to declare a card
+    return `<div class="pilew"><div class="pile ${z}${tgt}${warn}${can}${world ? " worlduse" : ""}" data-pile="${z}" data-seat="${seat}" title="${esc(label)}: ${n}${z === "deck" ? (world ? " — World: click to declare one WIZ-DOM card from your deck this turn" : "") : holds ? " — a card you may choose is in here: click to open it" : " — click to look"}"${holds ? ' data-holds="1"' : ""}>${inner}${chg}<span class="pn">${n}</span></div></div>`;   // Charge / Draw at the top inside the deck's frame (Pack, Revise#208)
   }
   /** The Player on the field (Pack, Revise#214): bottom right of the field, the size of the Deck; not a character.
       Shows the Player image, name, the skills the player has and how many effects reach the player; click → the details. */
@@ -228,7 +238,7 @@
   function playerTileHTML(seat) {
     const S = R.S, p = R.V.players[seat], ps = AA4.playerStats(S, db, seat), fx = AA4.playerEffects(S, db, seat), sk = playerSkills(ps);
     const tgt = R.tgt.has("seat:" + seat) ? " tgt" : "";
-    return `<div class="pilew ptw"><div class="pile player${tgt}" data-player="${seat}" title="${esc(p.name)} — the Player (not a character)${fx.length ? " · " + fx.length + " effect" + (fx.length === 1 ? "" : "s") : ""}${tgt ? " — click to choose this player" : " — click for details"}"><span class="pl">Player</span>`
+    return `<div class="pilew ptw"><div class="pile player${tgt}" data-player="${seat}" title="${esc(p.name)} — the Player (not a character)${fx.length ? " · " + fx.length + " effect" + (fx.length === 1 ? "" : "s") : ""}${tgt ? " — click to choose this player" : " — click for details"}">`
       + `<div class="card pcard"><img alt="" src="${esc(TB.avatarSrc(p.avatar || AA4.AVATARS[seat % AA4.AVATARS.length]))}" onerror="this.src='players/p1.jpg'"><span class="pname">${esc(p.name)}</span>${sk.length ? `<span class="psk">${sk.map(x => `<i>${esc(x)}</i>`).join("")}</span>` : ""}</div>`
       + `${fx.length ? `<span class="pn pfx" aria-label="${fx.length} effects on this player">✦ ${fx.length}</span>` : ""}</div></div>`;
   }
@@ -249,7 +259,7 @@
     const idx = S.turn.order.indexOf(seat), color = (ui.colors.seats && ui.colors.seats[ui.room + ":" + seat]) || (seat === R.viewer || (R.viewer < 0 && idx === 0) ? ui.colors.me : ui.colors.opp);
     const active = AA4.SLOTS.filter(s => s !== "none" || p.areas.active.none.length).map(slot => {
       const list = p.areas.active[slot];
-      return `<div class="slot" data-slot="${slot}"><div class="sl">${FAC_FILE[slot] ? `<img src="factions/${FAC_FILE[slot]}.png" alt="">` : ""}<span>${esc(FAC_NAME[slot])}</span>${list.length > 1 ? `<b class="pn2">${list.length}</b>` : ""}</div>${partyHTML(list)}</div>`;
+      return `<div class="slot" data-slot="${slot}" title="Active Area · ${esc(FAC_NAME[slot])}">${list.length > 1 ? `<div class="sl"><b class="pn2">${list.length}</b></div>` : ""}${partyHTML(list)}</div>`;   // no area names on the field (Pack, Revise#444): the name is in the tooltip
     }).join("");
     const onPF = new Set([].concat(...[...(R.onPF || new Map()).values()]));
     const special = p.zones.special.filter(id => !onPF.has(id)).concat(p.zones.declared).map(id => face(id, "sp")).join("");
@@ -259,9 +269,9 @@
       + `<span class="hc${!mine && p.zones.hand.some(id => V.cards[id] && V.cards[id].key) ? " open" : ""}" title="Cards in hand — click the header to look at the hand${!mine && p.zones.hand.some(id => V.cards[id] && V.cards[id].key) ? " (open to you)" : ""}">✋ ${p.zones.hand.length}${!mine && p.zones.hand.some(id => V.cards[id] && V.cards[id].key) ? " 👁" : ""}</span>${p.hold ? "" : `<span class="hold">Hold OFF</span>`}`
       + (mine ? "" : `<span class="you">${esc(p.deckName || "")}</span>`) + "" + `<button class="mini col" data-act="color" data-seat="${seat}" title="Field colour">🎨</button>${takeBtn(seat)}`
       + (mine && seat === R.viewer ? `<label class="sizebar bhsize" title="Card size: Lv 1 (small) … Lv 6 (real card size)"><span>Size</span><input type="range" id="sizeTop" min="1" max="6" step="1" value="${ui.size}" aria-label="Card size level"><b id="sizeTopLv">Lv ${ui.size}</b></label>` : "") + `</div>`;   // Pack (Revise#335): the card size at the top right of your own field
-    const rows = `<div class="row act"><span class="rl">Active</span>${active}<div class="special"><span class="rl">Special</span>${special}</div></div>`   // Special Area at the right end of the Active Area (Pack, Revise#181)
-      + `<div class="row front"><span class="rl">Control · Front</span><div class="chars" data-area="front">${mine && p.areas.front.length > 1 ? TB.sortBtnHTML(seat, "front") : ""}${p.areas.front.filter(id => V.chars[id]).map(id => charHTML(id)).join("")}</div></div>`   // Pack (Revise#403): one area again — no left / centre / right
-      + `<div class="row back bz-${ui.backZ || "L"}"><span class="rl">Control · Back</span>${mine && seat === R.viewer ? backSizeHTML() : ""}<div class="chars" data-area="back">${mine && p.areas.back.length > 1 ? TB.sortBtnHTML(seat, "back") : ""}${p.areas.back.map(id => charHTML(id)).join("")}</div></div>`;
+    const rows = `<div class="row act" aria-label="Active Area">${active}<div class="special" aria-label="Special Area" title="Special Area">${special}</div></div>`   // Special Area at the right end of the Active Area (Pack, Revise#181)
+      + `<div class="row front" aria-label="Control Area · Front"><div class="chars" data-area="front">${mine && p.areas.front.length > 1 ? TB.sortBtnHTML(seat, "front") : ""}${p.areas.front.filter(id => V.chars[id]).map(id => charHTML(id)).join("")}</div></div>`   // Pack (Revise#403): one area again — no left / centre / right
+      + `<div class="row back bz-${ui.backZ || "L"}" aria-label="Control Area · Back">${mine && seat === R.viewer ? backSizeHTML() : ""}<div class="chars" data-area="back">${mine && p.areas.back.length > 1 ? TB.sortBtnHTML(seat, "back") : ""}${p.areas.back.map(id => charHTML(id)).join("")}</div></div>`;
     const ptile = S.stage === "play" || S.stage === "over" || S.stage === "mulligan" ? playerTileHTML(seat) : "", across = ["top", "q1", "q2"].includes(pos);
     const pl = `${pile(seat, "damage", "Damage")}${pile(seat, "deck", "Deck")}${pile(seat, "discard", "Discard")}${p.zones.removed.length ? pile(seat, "removed", "Removed") : ""}`;
     const plAcross = `${p.zones.removed.length ? pile(seat, "removed", "Removed") : ""}${pile(seat, "discard", "Discard")}${pile(seat, "deck", "Deck")}${pile(seat, "damage", "Damage")}`;
@@ -372,7 +382,7 @@
         const st = AA4.charStats(S, db, id), sks = Object.entries(st.skills || {});
         const name = `<div class="bnm"><small>${lbl}</small> ${esc(nm(id))}</div>`;
         const printed = (db.card(S.cards[AA4.topOf(S.chars[id])].key) || {}).skills || {};
-        const skill = sks.length ? `<div class="bsk">${sks.flatMap(([k, v]) => Array.from({ length: TB.skillTimes(st, printed, k, v) }, () => `<span class="${BATTLE_SK.has(k) ? "bsx-on" : ""}">${esc(skTxt(k, v))}</span>`)).join("")}</div>` : "";
+        const skill = sks.length ? `<div class="bsk">${TB.skillRows(st, printed, st.skills || {}).map(([k, v]) => `<span class="${BATTLE_SK.has(k) ? "bsx-on" : ""}">${esc(skTxt(k, v))}</span>`).join("")}</div>` : "";
         const status = `<div class="bst"><b>${st.se == null ? "–" : st.se}/${AA4.atkText(st)}/${st.de}</b> <small>P${S.chars[id].power.length}</small></div>`;
         return `<div class="bside${def ? " def" : " att"}"><figure class="bpic">${face(AA4.topOf(S.chars[id]), "mini")}</figure><div class="binfo">${def ? status + skill + name : name + skill + status}</div></div>`;
       };
@@ -400,7 +410,7 @@
       } else if (d.step === "target") {
         const n = AA4.draftCount(d);
         const part = d.spec.kind === "multi" ? ` — target ${Math.min((ui.sel && ui.sel.picked || []).length + 1, n)} of ${n}` : "";
-        out.push(`<div class="hint thint">${d.card && S.cards[d.card] ? face(d.card, "mini") : ""}<span>Choose ${d.spec.upTo ? "up to " : ""}${n} target${n > 1 ? "s" : ""} for ${esc(what)} (blue border)${part}${d.xMode === "def" && d.cost == null ? " — X comes from the target, then you pay X" : ""}</span></div>`);   // the card being declared beside it (Pack, Revise#207)
+        out.push(`<div class="hint thint">${d.card && S.cards[d.card] ? face(d.card, "mini") : ""}<span>Choose ${d.spec.upTo ? "up to " : ""}${n} target${n > 1 ? "s" : ""} for ${esc(what)} (blue border)${part}${d.xMode === "def" && d.cost == null ? " — X comes from the target, then you pay X" : ""}${TB.pileHint(S)}</span></div>`);   // the card being declared beside it (Pack, Revise#207)
         if (R.tgt.has("field")) out.push(`<button class="btn" data-act="tfield">Set it directly to the field</button>`);
         if (n > 1) out.push(`<button class="btn pri" data-act="target">Choose (${(ui.sel && ui.sel.picked || []).length})</button>`);
       }
@@ -429,7 +439,7 @@
       out.push(`<button class="btn next" data-act="next"${why ? ` disabled title="${esc(why)}"` : ""}>Next ▸ ${esc(PHASE[{ active: "main", main: "charge", charge: "discard" }[S.turn.phase]] || "")}</button>`);
     }
     if (S.stage === "lobby" && ui.kind !== "solo") out.push(`<button class="btn sm" data-act="invite">Copy invite link</button>`);
-    if (S.stage === "lobby" && S.creator === ui.cid && S.mode === "online") out.push(`<div class="hint">Room code <b class="code">${esc(ui.room)}</b> — ${S.players.length}/${S.seatsWanted} players</div><button class="btn" data-act="startNow"${S.players.length >= 2 ? "" : " disabled"}>Start with the players here</button>`);
+    if (S.stage === "lobby" && S.creator === ui.cid && S.mode === "online") out.push(`<div class="hint">Room code <b class="code">${esc(ui.room)}</b> — ${S.players.length}/${S.seatsWanted} players${ui.kind === "online" && S.players.length < S.seatsWanted ? (TB.match.pub === "ok" ? ` · <span id="orState" class="orok">listed in “Rooms” for everyone</span>` : TB.match.pub === "err" ? ` · <span id="orState" class="orbad">not listed in “Rooms” (${esc(TB.match.pubErr || "no access")}) — trying again; players can still join with the code</span>` : ` · <span id="orState">adding to “Rooms”…</span>`) : ""}</div><button class="btn" data-act="startNow"${S.players.length >= 2 ? "" : " disabled"}>Start with the players here</button>`);
     else if (S.stage === "lobby") out.push(`<div class="hint">Room <b class="code">${esc(ui.room)}</b>: waiting for players (${S.players.length}/${S.seatsWanted})</div>`);
     if (S.stage === "over") out.push(`<div class="hint big">${S.winner != null ? `🏆 ${esc(S.players[S.winner].name)} wins` : "The game is over"}</div>`);
     return out.join("");
@@ -531,7 +541,7 @@
       ask = mayNow.includes(me) ? `<span class="undoask muted">Undo asked by ${name(who)} — answer in the pop-up</span>`   // the Agree / Refuse choice is an event pop-up now (Pack, Revise#162)
         : `<span class="undoask muted">Undo asked by ${name(who)} — waiting for ${left.map(name).join(", ")}</span>`;
     }
-    return `<div class="ctl top"><button class="btn sm" data-act="undo"${u ? "" : " disabled"} title="Undo">↶<span class="bl"> Undo</span></button><button class="btn sm" data-act="redo"${r ? "" : " disabled"} title="Redo">↷<span class="bl"> Redo</span></button>${ask}`
+    return `<div class="ctl top">${TB.hdrBtnHTML()}<button class="btn sm" data-act="undo"${u ? "" : " disabled"} title="Undo">↶<span class="bl"> Undo</span></button><button class="btn sm" data-act="redo"${r ? "" : " disabled"} title="Redo">↷<span class="bl"> Redo</span></button>${ask}`
       + `<button class="btn sm phonly${ui.opts.phoneFit === false ? "" : " on"}" data-act="phoneFit" title="Fit the field to the screen width (phone)" aria-pressed="${ui.opts.phoneFit !== false}">⤢<span class="bl"> Fit</span></button>`   // phone layout (Pack, Revise#280)
       + (() => {   // Player options (Pack, Revise#178): a right side bar — Size, Hold and Game Situation share one tab
           const playing = me >= 0 && S.stage === "play", sit = playing && AA4.situationOf(S);
@@ -567,7 +577,14 @@
       const sel = R.charge.on && R.charge.q.some(x => x.card === id);
       return face(id, (can ? "play" : "") + (sel ? " picked queued" : ""));
     }).join("");
-    return `<div class="hand${ui.handFold ? " fold" : ""}${ui.handBig ? " big" : ""}${ui.handDock ? " dock" : ""} hz-${ui.handZ || "L"}" id="hand"><div class="hh" id="handHead"><b>Hand</b> ${p.zones.hand.length} / limit ${lim >= 99 ? "∞" : lim}${powerNow(me)}${factorsNow(me)}<span class="hbtns">${p.zones.hand.length > 1 && !ui.replay ? `<button class="mini ic hsort" data-act="handSort" title="Sort the hand: faction → Mental low to high → cost low to high → Factor low to high → Character · Break · Permanent · Fast · Project" aria-label="Sort the hand"><svg viewBox="0 0 16 16" aria-hidden="true" width="13" height="13"><path d="M5 13V3M2.5 5.5 5 3l2.5 2.5M11 3v10M8.5 10.5 11 13l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ""}<button class="mini ic" data-act="fold" title="${ui.handFold ? "Show the hand" : "Fold the hand"}" aria-label="${ui.handFold ? "Show the hand" : "Fold the hand"}">${ui.handFold ? "▴" : "▾"}</button>${TB.stuckNow() ? `<button class="mini ic stuckbtn" data-act="stuck" title="Nothing has happened for 30 s — show the stuck log (what the game is waiting for)" aria-label="Show the stuck log">⚡</button>` : ""}<button class="mini ic hdock${ui.handDock ? " on" : ""}" data-act="handDock" aria-pressed="${ui.handDock ? "true" : "false"}" title="${ui.handDock ? "Fixed hand: ON — the hand stays at the bottom of the field. Click to let it float again" : "Fixed hand: keep the hand at the bottom of the field"}" aria-label="Fixed hand position">📌</button><button class="mini ic" data-act="handBig" title="${ui.handBig ? "Shrink the hand" : "Expand: show every card of the hand at once"}" aria-label="${ui.handBig ? "Shrink" : "Expand"}">${ui.handBig ? "⤡" : "⤢"}</button></span></div>${ui.handFold ? "" : `<div class="bzbar hzbar" title="Hand card size: S 0.5× · M 0.8× · L 1×"><b>L</b><input type="range" class="bzr" id="handZ" min="0" max="2" step="1" value="${["S", "M", "L"].indexOf(ui.handZ || "L")}" aria-label="Hand card size (S, M, L)" aria-valuetext="${ui.handZ || "L"}"><b>S</b><span class="bzv">${ui.handZ || "L"}</span></div>`}<div class="hc" id="handCards">${cards || `<span class="card hempty">No cards</span>`}</div>${chargeWindowHTML()}</div>`;   // Pack (Revise#224): the title bar is the top of the hand (drag it); the Charge window is part of the hand, at the bottom
+    const side = ui.handSide || "bottom", pin = ui.handPin || "screen", bar = side === "bottom" && pin === "screen";   // Pack (Revise#437)
+    const seg = (act, cur, list) => `<span class="hsseg" role="group">${list.map(([v, l, t]) => `<button type="button" class="btn sm${cur === v ? " on" : ""}" data-act="${act}" data-v="${v}" aria-pressed="${cur === v}" title="${t}">${l}</button>`).join("")}</span>`;
+    const stylePop = ui.handStyleOpen ? `<div class="hstyle" id="handStyle" role="dialog" aria-label="Hand style">
+      <div class="hsrow"><b>Pin</b>${seg("handPin", pin, [["screen", "Screen", "The hand stays in place on the screen while the field scrolls"], ["field", "Field", "The hand is part of the field: it scrolls with it"]])}</div>
+      <div class="hsrow"><b>Position</b>${seg("handSide", side, [["left", "Left", "A side bar on the left of the field"], ["bottom", "Bottom", "Below the field"], ["right", "Right", "A side bar on the right of the field"]])}</div>
+      <div class="hsrow"><b>See-through</b><input type="range" id="handAlpha" min="20" max="100" step="5" value="${ui.handAlpha}" aria-label="Hand opacity (20% to 100%)"><span class="hsv" id="handAlphaV">${ui.handAlpha}%</span></div>
+      <div class="hsnote">The hand turns solid while the pointer is on it.</div></div>` : "";
+    return `<div class="hand${ui.handFold ? " fold" : ""}${ui.handBig && side === "bottom" ? " big" : ""}${ui.handDock && bar ? " dock" : ""} hz-${ui.handZ || "L"} pin-${pin} side-${side}" id="hand" style="--ha:${(ui.handAlpha || 100) / 100}"><div class="hh" id="handHead"><b>Hand</b> ${p.zones.hand.length} / limit ${lim >= 99 ? "∞" : lim}${powerNow(me)}${factorsNow(me)}<span class="hbtns">${p.zones.hand.length > 1 && !ui.replay ? `<button class="mini ic hsort" data-act="handSort" title="Sort the hand: faction → Mental low to high → cost low to high → Factor low to high → Character · Break · Permanent · Fast · Project" aria-label="Sort the hand"><svg viewBox="0 0 16 16" aria-hidden="true" width="13" height="13"><path d="M5 13V3M2.5 5.5 5 3l2.5 2.5M11 3v10M8.5 10.5 11 13l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ""}<button class="mini ic" data-act="fold" title="${ui.handFold ? "Show the hand" : "Fold the hand"}" aria-label="${ui.handFold ? "Show the hand" : "Fold the hand"}">${ui.handFold ? "▴" : "▾"}</button>${TB.stuckNow() ? `<button class="mini ic stuckbtn" data-act="stuck" title="Nothing has happened for 30 s — show the stuck log (what the game is waiting for)" aria-label="Show the stuck log">⚡</button>` : ""}<button class="mini ic hstyleb${ui.handStyleOpen ? " on" : ""}" data-act="handStyle" aria-expanded="${!!ui.handStyleOpen}" title="Hand style: pin to the screen or the field, left / bottom / right, see-through" aria-label="Hand style">🎨</button>${bar ? `<button class="mini ic hdock${ui.handDock ? " on" : ""}" data-act="handDock" aria-pressed="${ui.handDock ? "true" : "false"}" title="${ui.handDock ? "Fixed bar: ON — the hand is a bar along the bottom of the screen. Click to let it float again" : "Fixed bar: the hand as a bar along the bottom of the screen"}" aria-label="Fixed bar">📌</button>` : ""}${side === "bottom" ? `<button class="mini ic" data-act="handBig" title="${ui.handBig ? "Shrink the hand" : "Expand: show every card of the hand at once"}" aria-label="${ui.handBig ? "Shrink" : "Expand"}">${ui.handBig ? "⤡" : "⤢"}</button>` : ""}</span>${stylePop}</div>${ui.handFold ? "" : `<div class="bzbar hzbar" title="Hand card size: S 0.5× · M 0.8× · L 1×"><b>L</b><input type="range" class="bzr" id="handZ" min="0" max="2" step="1" value="${["S", "M", "L"].indexOf(ui.handZ || "L")}" aria-label="Hand card size (S, M, L)" aria-valuetext="${ui.handZ || "L"}"><b>S</b><span class="bzv">${ui.handZ || "L"}</span></div>`}<div class="hc" id="handCards">${cards || `<span class="card hempty">No cards</span>`}</div>${chargeWindowHTML()}</div>`;   // Pack (Revise#224): the title bar is the top of the hand (drag it); the Charge window is part of the hand, at the bottom
   }
 
   /* ---------- Charge window (as v3) ---------- */
@@ -601,12 +618,12 @@
       + (ex.hand ? `<div class="payalt"><div class="rl">${esc(ex.handLabel || "Or discard hand cards for the Boost")} (up to ${ex.hand})</div><div class="opts">${(ex.handIds || S.players[d.seat].zones.hand).map(id => thumb(id, "payc" + (hbSel.includes(id) ? " picked" : ""), `data-act="payHand" data-id="${id}"`)).join("")}</div></div>` : "");
     const what = d.kind === "set" ? nameOf(d.card) : d.kind === "effect" ? `the effect of ${nameOf(d.card)}` : d.kind === "attack" ? `the attack of ${nameOf(AA4.topOf(S.chars[d.ch]))}` : d.kind === "guard" ? `the guard of ${nameOf(AA4.topOf(S.chars[d.ch]))}` : d.kind;
     const groups = d.payFrom.filter(ch => S.chars[ch] && S.chars[ch].power.length).map(ch => `<div class="payg"><div class="rl">${esc(nameOf(AA4.topOf(S.chars[ch])))} · ${S.chars[ch].power.length} power</div><div class="opts">${S.chars[ch].power.map(id => thumb(id, "payc" + (picked.has(id) ? " picked" : ""), `data-paycard="${id}"`)).join("")}</div></div>`).join("");
-    const free = d.cost == null, ok = free ? n >= 1 : n === d.cost;
+    const free = d.cost == null, ok = free ? (d.xAllowed ? d.xAllowed.includes(n) : n >= 1) : n === d.cost;   // xAllowed: X = the cost of the card the effect will set (Revise#448)
     const alts = AA4.altPays(S, TB.db, d);   // Revise#129: pay with a hand card / a Permanent instead
     const altRow = alts.length ? `<div class="payalt"><div class="rl">Or instead</div>${alts.includes("hand") ? `<div class="opts">${S.players[d.seat].zones.hand.map(id => thumb(id, "payc", `data-act="payAlt" data-alt="hand" data-id="${id}" title="Put this hand card into your Damage Pile instead of paying"`)).join("")}</div><div class="muted">Click a hand card: it goes to your Damage Pile and the cost counts as paid.</div>` : ""}${alts.includes("deck2") ? `<div class="opts"><button class="btn sm" data-act="payAlt" data-alt="deck2" data-id="">Top 2 cards of your Deck → Damage Pile</button></div><div class="muted">Instead of paying: the top 2 cards of your Deck go to your Damage Pile.</div>` : ""}${alts.includes("discTop") ? `<div class="opts"><button class="btn sm" data-act="payAlt" data-alt="discTop" data-id="">Top card of your Discard Pile → top of your Deck</button></div><div class="muted">Instead of paying (A3-08 1255 / 1258): then that Permanent goes back to your hand.</div>` : ""}${alts.includes("perm") ? `<div class="opts">${AA4.altPermCards(S, TB.db, d).map(id => thumb(id, "payc", `data-act="payAlt" data-alt="perm" data-id="${id}" title="Pay with this Permanent instead"`)).join("")}</div><div class="muted">Click a Permanent on it: it is paid instead of the power cards.</div>` : ""}</div>` : "";
-    const head = free ? `Pay X for ${esc(what)}` : `Pay ${d.cost}${d.xMode === "def" ? ` (X = ${d.x}, from the card text)` : ""} for ${esc(what)}`;
+    const head = free ? `Pay X for ${esc(what)}${d.xAllowed ? ` — X is the cost of the card you will set: ${d.xAllowed.join(" or ")}` : ""}` : `Pay ${d.cost}${d.xMode === "def" ? ` (X = ${d.x}, from the card text)` : ""} for ${esc(what)}`;
     const count = free ? `${n} chosen → X = ${n}` : `${n} / ${d.cost} chosen`;
-    const btns = `<span><button class="btn sm sw2${ui.opts.payOnPick ? " on" : ""}" data-act="optPayOnPick" title="Pay as soon as the picked cards = the cost">Auto Pay after Cost Selection: ${ui.opts.payOnPick ? "ON" : "OFF"}</button>${free ? "" : `<button class="btn sm" data-act="payAuto">Auto pick</button>`}<button class="btn sm" data-act="cancel">Cancel (refund)</button><button class="btn sm pri" data-act="pay"${ok ? "" : " disabled"}>Pay${free && n ? ` (X = ${n})` : ""}</button></span>`;
+    const btns = `<span><button class="btn sm sw2${ui.opts.payOnPick ? " on" : ""}" data-act="optPayOnPick" title="Pay as soon as the picked cards = the cost">Auto Pay after Cost Selection: ${ui.opts.payOnPick ? "ON" : "OFF"}</button>${free ? "" : `<button class="btn sm" data-act="payAuto">Auto pick</button>`}<button class="btn sm" data-act="cancel">Cancel (refund)</button><button class="btn sm pri" data-act="pay"${ok ? "" : " disabled"}>Pay${free && (n || (d.xAllowed && ok)) ? ` (X = ${n})` : ""}</button></span>`;
     // folded (Pack): a small bar at the top; the power cards can still be clicked on the field
     if (ui.payFold) return `<div class="paybar"><b>${head}</b> · ${count} <span class="muted">(click power cards on the field)</span>${btns}<button class="mini" data-act="payFold" title="Show the cards">▴ Show</button></div>`;
     const pos = ui.payPos ? ` style="left:${ui.payPos.x}px;top:${ui.payPos.y}px;transform:none"` : "";
@@ -730,7 +747,7 @@
     const cur = AA4.situationOf(S);
     return `<span class="sitbar" role="tablist" aria-label="Game Situation">${AA4.SITUATIONS.map(([v, l]) => `<button class="btn sm sit sv-${v}${cur && cur[0] === v ? " on" : ""}" role="tab" data-act="situation" data-v="${v}" data-sit="${v}" aria-selected="${!!(cur && cur[0] === v)}" title="${esc(l)}">${esc(SIT_SHORT[v] || l)}</button>`).join("")}</span>`;
   }
-  /** "[Player Name] declares [Game Situation]": fade in 1 s, count down 3 s, fade out 1 s (Pack, Revise#169). */
+  /** "[Player Name] declares [Game Situation]": shown for 1 s (Pack, Revise#435; it was fade in 1 s, count down 3 s, fade out 1 s — Revise#169), with a short fade in and out. */
   const situationPop = S => {
     const d = S.sitDecl;
     if (!d) { ui.sitSeen = 0; ui.sitRoom = ui.room; return; }
@@ -741,13 +758,11 @@
     const s = AA4.SITUATIONS.find(x => x[0] === d.value) || [0, d.value, {}];
     const el = document.createElement("div");
     el.id = "sitPop"; el.className = "sitpop"; el.setAttribute("role", "status");
-    el.innerHTML = `<div class="spbox"><div class="spt"><b>${esc(S.players[d.seat] ? S.players[d.seat].name : "?")}</b> declares <b class="spv sv-${d.value}">${esc(SIT_SHORT[d.value] || s[1])}</b></div><div class="sptip">${sitTip(d.value)}</div><div class="spc">3</div></div>`;
+    el.innerHTML = `<div class="spbox"><div class="spt"><b>${esc(S.players[d.seat] ? S.players[d.seat].name : "?")}</b> declares <b class="spv sv-${d.value}">${esc(SIT_SHORT[d.value] || s[1])}</b></div><div class="sptip">${sitTip(d.value)}</div><div class="spc">1</div></div>`;
     document.body.appendChild(el);
     requestAnimationFrame(() => el.classList.add("in"));
-    const c = el.querySelector(".spc");
-    setTimeout(() => { c.textContent = "2"; }, 2000); setTimeout(() => { c.textContent = "1"; }, 3000);
-    setTimeout(() => el.classList.remove("in"), 4000);
-    setTimeout(() => el.remove(), 5000);
+    setTimeout(() => el.classList.remove("in"), 1250);   // 0.25 s in + 1 s on the screen
+    setTimeout(() => el.remove(), 1500);
   };
   /** Player options side bar (Pack, Revise#178): opens at the right edge. Tab “Size · Hold”: card size, Hold (or the Game Situation); tab “Options”: the rest. */
   function drawerHTML() {
@@ -784,7 +799,7 @@
   function holdHTML(me) {
     const S = R.S, help = { aggressive: "Active Phase only. Stop when a ▼ (Aggressive) character attacks: before the guard / “No guard” and before the battle resolves.", battle: "Main Phase only. Stop after the guard / “No guard”, or after an attack on a character.", project: "Stop when a Project card is declared.", fast: "Stop when a Fast card is declared.", effect: "Stop when a character's effect is declared (or a triggered ability waits in Resolve).", break: "Stop when a Break or Permanent card is declared onto a character.", undo: "Another player's Undo waits until you agree." };
     const def = AA4.HOLD_TYPES.every(([t]) => AA4.holdOn(S, me, t) === AA4.HOLD_DEFAULT[t]);
-    return `<div class="optmenu holdmenu" role="menu"><div class="holdall"><button class="btn sm" data-act="holdAll" data-on="1" title="Every Hold type ON, Undo too">All ON</button><button class="btn sm" data-act="holdAll" data-on="0" title="Every Hold type OFF, Undo too">All OFF</button><button class="btn sm${def ? " on" : ""}" data-act="holdDefault" title="Aggressive OFF · Attack / Guard ON · Project ON · Fast ON · Effect ON · Break / Permanent OFF · Undo ON">Default</button></div>`
+    return `<div class="optmenu holdmenu" role="menu"><div class="holdall"><button class="btn sm" data-act="holdAll" data-on="1" title="Every Hold type ON, Undo too">All ON</button><button class="btn sm" data-act="holdAll" data-on="0" title="Every Hold type OFF, Undo too">All OFF</button><button class="btn sm${def ? " on" : ""}" data-act="holdDefault" title="Aggressive OFF · Attack / Guard ON · Project ON · Fast ON · Effect ON · Break / Permanent OFF · Undo OFF">Default</button></div>`
       + AA4.HOLD_TYPES.map(([t, label]) => { const on = AA4.holdOn(S, me, t); return (t === "undo" ? `<div class="opthead">Undo</div>` : "") + optLine("holdSet", on, esc(label), help[t], false, ` data-type="${t}" data-on="${on ? 0 : 1}"`); }).join("")
       + `</div>`;
   }
@@ -935,6 +950,19 @@
       + `<div class="avgrid" role="group" aria-label="Choose your Player image">${AA4.AVATARS.map((v, i) => tile(v, TB.avatarSrc(v), "Player image " + (i + 1))).join("")}${up ? tile("up", up, "Your uploaded image") : ""}`
       + `<label class="avpick avup" title="Upload an image from this device"><input type="file" id="avFile" accept="image/*"><span aria-hidden="true">＋</span><small>${up ? "Change" : "Upload"}</small></label></div></section>`;
   }
+  /** Rooms (matchmaking, Pack, Revise#438 / #444): the 5 latest rooms, each with Player and Viewer buttons. */
+  TB.openRoomsHTML = () => {
+    const M = TB.match;
+    if (!TB.onlineReady()) return `<p class="muted">Online play is not set up on this copy of the site (assets/firebase-config.js).</p>`;
+    if (M.state === "error") return `<p class="muted orerr">The list of rooms could not be read (${esc(M.err || "no access")}). Rooms still work with a room code. If this is “permission_denied”, the Realtime Database needs the rule for “open”.</p>`;
+    if (M.state !== "on") return `<p class="muted">Looking for rooms…</p>`;
+    const list = TB.matchList(), ago = t => { const m = Math.max(0, Math.round((Date.now() + (M.offset || 0) - t) / 60000)); return m < 1 ? "just now" : m === 1 ? "1 min ago" : m < 60 ? m + " min ago" : Math.floor(m / 60) + " h ago"; };
+    if (!list.length) return `<p class="muted orempty">No room now. Create a room or press Quick match — yours will show here for everyone.</p>`;
+    // Pack (Revise#444): the 5 latest rooms; anyone joins as a player (while a seat is free) or as a viewer (always)
+    return `<ul class="orlist">${list.map(r => `<li class="orrow"><span class="orn"><b>${esc(r.name)}</b><small>${r.joined} / ${r.seats} players · ${r.st === "play" ? "playing" : r.open ? "waiting" : "full"} · ${ago(r.at)}</small></span>`
+      + `<span class="orbtns" role="group" aria-label="Join ${esc(r.name)}'s room"><button class="btn sm pri" data-act="joinOpen" data-code="${esc(r.code)}"${r.open ? "" : " disabled"} title="${r.open ? `Join ${esc(r.name)}'s room (${esc(r.code)}) as a player, with the name and deck chosen above` : r.st === "play" ? "The game has started — you can join as a viewer" : "The room is full — you can join as a viewer"}">Player</button>`
+      + `<button class="btn sm" data-act="watchOpen" data-code="${esc(r.code)}" title="Join ${esc(r.name)}'s room (${esc(r.code)}) as a viewer: you watch the game and can chat; no deck is needed">Viewer</button></span></li>`).join("")}</ul>`;
+  };
   function lobbyHTML() {
     const slots = TB.deckSlots(), L = ui.lobby = ui.lobby || {}, saved = TB.store.get("aa4-slot", TB.store.get("aa-slot", 0) | 0), solo = TB.store.get("aa4-solo", null);
     const first = slots.find(s => s.keys.length), def = slots[saved] && slots[saved].keys.length ? saved : first ? first.i : 0;
@@ -943,7 +971,7 @@
       return rows ? `<optgroup label="Page ${p + 1}">${rows}</optgroup>` : ""; }).join("")
       + (paste ? `<option value="paste"${sel === "paste" ? " selected" : ""}>Paste a deck list…</option>` : "");
     const none = slots.every(s => !s.keys.length);
-    return `<div class="lobby"><h1 class="lh1">Game table <span class="v4">v4 preview</span>${helpQ("The new table built on the v4 rules engine. Decks come from the Deck Builder's 50 slots on this device. The current table (Solo Test / Play Online on the main page) is unchanged.<br><br>Power cards are face down: only their owner sees the ones set from the hand (from the deck: nobody), unless an effect shows them. The Discard Pile is face down for everyone too (an effect that picks from it shows its cards to the chooser).", "Game table")}<a class="lcov" href="coverage.html" target="_blank" rel="noopener">Card rule coverage</a></h1>
+    return `<div class="lobby"><h1 class="lh1">Game table <span class="v4">v4 preview</span>${TB.hdrBtnHTML()}${helpQ("The new table built on the v4 rules engine. Decks come from the Deck Builder's 50 slots on this device. The current table (Solo Test / Play Online on the main page) is unchanged.<br><br>Power cards are face down: only their owner sees the ones set from the hand (from the deck: nobody), unless an effect shows them. The Discard Pile is face down for everyone too (an effect that picks from it shows its cards to the chooser).", "Game table")}<a class="lcov" href="coverage.html" target="_blank" rel="noopener">Card rule coverage</a></h1>
       ${none ? `<div class="err">No deck on this device yet. Build one in 1. Deck Builder (decks are saved per device) — or, online, choose “Paste a deck list…”.</div>` : ""}
       ${avatarPickHTML()}
       <section class="lopts" aria-label="Game rules"><h2>Game rules</h2><div class="loptgrid">${LOBBY_OPTS.map(o => `
@@ -975,6 +1003,9 @@
           <label>Players <select id="lSeats"><option>2</option><option>3</option><option>4</option></select></label>
           <button class="btn pri" data-act="create"${TB.onlineReady() ? "" : " disabled title=\"Firebase is not set up (assets/firebase-config.js)\""}>Create a room</button>
           <button class="btn" data-act="createTest" title="Two tabs of this browser play each other">Test room on this computer</button>
+          <p class="muted lmnote">Every room you create is listed below for everyone, until the game is over or you leave.</p>
+          <hr><div class="lmhead"><h3>Rooms</h3><button class="btn pri sm" data-act="quickMatch"${TB.onlineReady() ? "" : " disabled"} title="Join, as a player, the room that has waited longest — or open a 2-player room if there is none">⚡ Quick match</button></div>
+          <div class="openrooms" id="openRooms" aria-live="polite">${TB.openRoomsHTML()}</div>
           <hr><label>Room code <input id="lCode" maxlength="9" placeholder="4ABCDE or TEST-ABCD" autocomplete="off" value="${esc(L.code || "")}"></label>
           <button class="btn" data-act="joinCode">Join / watch</button></div>
         <div class="lbox"><h2>Replay</h2><p class="muted">Watch a saved game again (a replay file from “Save replay” in the Log).</p>
@@ -1095,7 +1126,7 @@
     const app = TB.$("app");
     if (!app) return;
     TB.applySize(ui.size);
-    if (!ui.room || !ui.log) { app.innerHTML = location.hash === "#campaigndesign" && TB.designPageHTML ? TB.designPageHTML() : lobbyHTML(); return; }   // the Campaign Design page (Revise#382)
+    if (!ui.room || !ui.log) { app.innerHTML = location.hash === "#campaigndesign" && TB.designPageHTML ? TB.designPageHTML() : lobbyHTML(); TB.matchWatch(); return; }   // the Campaign Design page (Revise#382)
     if (!ui.ready) { app.innerHTML = `<div class="lobby"><p>${ui.error ? esc(ui.error) : "Opening the room…"}</p><button class="btn" data-act="leave">Back</button></div>`; return; }
     R = context();
     R.onPF = R.S.players.length ? onCharPF() : new Map();
@@ -1107,11 +1138,12 @@
     const sd0 = app.querySelector("aside.side"), sdy = sd0 ? sd0.scrollTop : 0, dr0 = TB.$("drBody"), dry = dr0 ? dr0.scrollTop : 0;   // the side panel keeps its scroll (Pack, Revise#162: it jumped to the top)
     const hc0 = TB.$("handCards"), hx = hc0 ? hc0.scrollLeft : 0, hy = hc0 ? hc0.scrollTop : 0;
     const keepEls = [".modal.pay .paygs", ".modal.pay", ".modal.dec .dopts", ".modal.det", ".modal.card"].map(q => { const el = app.querySelector(q); return [q, el ? el.scrollTop : null]; });   // the cost window / pop-ups keep their scroll when a card is picked (Pack, Revise#206)   // the hand stays where it was scrolled (Charge picks …)
+    const handInField = ui.handPin === "field" && innerWidth > 900;   // pinned to the field (Pack, Revise#437): inside the scrolling field, not over it
     app.innerHTML = `<div class="game ${layout}">
-      <div class="tablewrap" id="tablewrap"><div class="table">${pos.map(([seat, p]) => boardHTML(seat, p)).join("")}</div></div>
+      <div class="tablewrap${handInField ? " hf hf-" + ui.handSide : ""}" id="tablewrap"><div class="table">${pos.map(([seat, p]) => boardHTML(seat, p)).join("")}</div>${handInField ? handHTML() : ""}</div>
       <aside class="side">${controlsHTML()}${ui.netError ? `<div class="err neterr">${esc(ui.netError)}</div>` : ""}<div class="status">${statusHTML()}</div><div class="resolve"><div class="rh">Resolve</div><div class="acts">${actionsHTML()}</div>${stackHTML()}</div>
         ${takeHTML()}${fieldHTML()}${logHTML()}${ui.kind !== "solo" && !ui.replay ? `<div class="roominfo">Game ID <b class="code">${esc(ui.room)}</b><button class="btn sm" data-act="invite">Copy invite link</button></div>` : ""}</aside>
-      ${ui.replay ? replayBarHTML() + (ui.replay.logOpen ? replayLogHTML() : "") : ""}${raidHTML()}${ui.replay ? "" : gameStatusHTML()}${handHTML()}${payHTML()}${decisionHTML()}${trigAskHTML()}${undoAskHTML()}${autoMsgHTML()}${drawerHTML()}${gameDrawerHTML()}${modalHTML()}${menuHTML()}</div>`;
+      ${ui.replay ? replayBarHTML() + (ui.replay.logOpen ? replayLogHTML() : "") : ""}${raidHTML()}${ui.replay ? "" : gameStatusHTML()}${handInField ? "" : handHTML()}${payHTML()}${decisionHTML()}${trigAskHTML()}${undoAskHTML()}${autoMsgHTML()}${drawerHTML()}${gameDrawerHTML()}${modalHTML()}${menuHTML()}</div>`;
     const rl = TB.$("rpLines"); if (rl) rl.scrollTop = rl.scrollHeight;
     const ll = TB.$("logLines");
     if (ll) ll.scrollTop = logAtEnd || keepScroll == null ? ll.scrollHeight : keepScroll;
@@ -1125,7 +1157,9 @@
       const tr = S.triggers.find(x => TB.mySeats().includes(x.seat) && x.optional && !(ui.autoRan || []).includes(x.id) && (ab => !(ab && ab.effect && ab.effect.target && ab.effect.target.count !== "all"))((info(S.cards[x.card].key).abilities || [])[x.ability]));
       if (tr) { (ui.autoRan = ui.autoRan || []).push(tr.id); setTimeout(() => TB.send({ t: "trigger", trigger: tr.id, run: true, seat: tr.seat }), 0); }
     }
+    TB.waitTint(S);   // the Resolve box is tinted when the game has waited 1.5 s for a player (Revise#439)
     TB.passAllStep(S);
+    TB.matchSync();   // my waiting room in the list of open rooms (Revise#438)
     TB.fitPhone();
     TB.decorateModals(app);
     { const Rc = TB.ctx && TB.ctx(); if (Rc && Rc.fieldPick) for (const k of Rc.fieldPick.picked) {   // already chosen (Revise#246): marked as chosen
@@ -1133,17 +1167,34 @@
         if (sel) for (const el of app.querySelectorAll(sel)) el.classList.add("fpicked"); }
       if (Rc) for (const k of Rc.tgt) { const m = /^area:(\d+):(active|control)$/.exec(k); if (!m) continue;   // areas to click (Revise#245)
         for (const row of app.querySelectorAll(`[data-board="${m[1]}"] ${m[2] === "active" ? ".row.act" : ".row.front, [data-board=\"" + m[1] + "\"] .row.back"}`)) { row.classList.add("tgt", "areatgt"); row.dataset.areakey = k; row.title = "Click to choose this area"; } } }
-    if (ui.handPos && innerWidth > 900 && !ui.handDock) { const h = TB.$("hand"); if (h) Object.assign(h.style, { left: ui.handPos.x + "px", top: ui.handPos.y + "px", bottom: "auto", transform: "none" }); }
+    if (ui.handPos && innerWidth > 900 && !ui.handDock && ui.handPin !== "field" && ui.handSide === "bottom") { const h = TB.$("hand"); if (h) Object.assign(h.style, { left: ui.handPos.x + "px", top: ui.handPos.y + "px", bottom: "auto", transform: "none" }); }
     TB.handRoom();
   };
   /** Pack (Revise#323): a hand at the bottom of the screen (any Size, expanded or not) never hides the Control Area (Back) —
       the table gets room under it as tall as the part of the screen the hand covers, so the last row scrolls up above the hand. */
+  /** Pack (Revise#439): when the game has waited more than 1.5 s for a player, the Resolve box is tinted — pastel red when it waits
+      for you, pastel blue when it waits for another player (or the bot). The 1.5 s start again with every accepted action; a redraw
+      for a menu or a pop-up does not restart them. */
+  TB.WAIT_TINT_MS = 1500;
+  TB.waitTint = S => {
+    clearTimeout(TB._waitT);
+    const a = !ui.replay && (S.stage === "play" || S.stage === "mulligan") ? (S.stage === "mulligan" && !S.decisions.length ? null : AA4.actingSeat(S)) : null;
+    if (a == null || !S.players[a]) { ui.waitKey = null; return; }
+    const key = ui.room + ":" + S.version + ":" + a;
+    if (key !== ui.waitKey) { ui.waitKey = key; ui.waitSince = Date.now(); }
+    const cls = TB.mySeats().includes(a) && !(TB.botSeats && TB.botSeats().includes(a)) ? "wait-me" : "wait-other", left = TB.WAIT_TINT_MS - (Date.now() - ui.waitSince);
+    const on = () => { const el = document.querySelector(".side > .resolve"); if (el && ui.waitKey === key) { el.classList.add("waiting", cls); el.dataset.wait = cls === "wait-me" ? "you" : "other"; } };
+    if (left <= 0) on(); else TB._waitT = setTimeout(on, left);
+  };
   TB.handRoom = () => {
     const tw = TB.$("tablewrap"), h = TB.$("hand");
     if (!tw) return;
-    if (!h || innerWidth <= 900) { tw.style.paddingBottom = ""; return; }
-    const r = h.getBoundingClientRect(), atBottom = r.bottom > innerHeight - 60;
-    tw.style.paddingBottom = atBottom ? Math.max(24, Math.ceil(innerHeight - r.top) + 12) + "px" : "";
+    tw.style.paddingBottom = tw.style.paddingLeft = tw.style.paddingRight = "";
+    if (!h || innerWidth <= 900 || ui.handPin === "field") return;   // in the field it takes its own room
+    const r = h.getBoundingClientRect();
+    if (ui.handSide === "left") tw.style.paddingLeft = Math.ceil(r.width) + 8 + "px";   // a side bar on the screen: the field starts beside it (Revise#437)
+    else if (ui.handSide === "right") tw.style.paddingRight = Math.ceil(r.width) + 8 + "px";
+    else if (r.bottom > innerHeight - 60) tw.style.paddingBottom = Math.max(24, Math.ceil(innerHeight - r.top) + 12) + "px";
     if (!TB._handRO && window.ResizeObserver) { TB._handRO = new ResizeObserver(() => TB.handRoom()); }
     if (TB._handRO && TB._handRO._el !== h) { TB._handRO.disconnect(); TB._handRO.observe(h); TB._handRO._el = h; }
   };

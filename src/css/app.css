@@ -413,10 +413,15 @@ body[data-rlang="en"] .rhead h2 [lang="en"]{font:700 22px/1.35 var(--f-body);col
 .tpl-pick:hover{border-color:var(--gilt)}
 .tpl-pick b{font-size:16px;color:var(--gilt)} .tpl-pick span{font-size:13.5px;color:var(--muted);line-height:1.6}
 .tpl-steps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px;counter-reset:ts}
-.tpl-steps li{counter-increment:ts;font:700 12px var(--f-body);padding:5px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
-.tpl-steps li::before{content:counter(ts) ". "}
-.tpl-steps li.now{background:var(--ribbon);border-color:var(--ribbon);color:#04122a}
-.tpl-steps li.done{border-color:rgba(79,227,166,.6);color:var(--ok)}
+.tpl-steps li{counter-increment:ts;display:flex}
+.tpl-sb{font:700 12px var(--f-body);padding:6px 11px;min-height:30px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;white-space:nowrap}
+.tpl-sb::before{content:counter(ts) ". "}
+.tpl-sb:hover:not(:disabled):not(.now){border-color:var(--ribbon);color:var(--ink,inherit);background:rgba(120,170,255,.14)}
+.tpl-sb:focus-visible{outline:2px solid var(--ribbon);outline-offset:2px}
+.tpl-sb.now{background:var(--ribbon);border-color:var(--ribbon);color:#04122a;cursor:default}
+.tpl-sb.done{border-color:rgba(79,227,166,.6);color:var(--ok)}
+.tpl-sb:disabled{opacity:.45;cursor:not-allowed}
+@media (max-width:700px){.tpl-steps{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding-bottom:4px;margin:0 -18px;padding-left:18px;padding-right:18px}}
 .tpl-meter{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;font-size:13px;color:var(--muted)}
 .tpl-meter b{font:700 18px var(--f-mono);color:var(--gilt)}
 .tpl-meter i{height:8px;border-radius:999px;background:linear-gradient(90deg,var(--ok) var(--p),rgba(170,182,255,.18) var(--p))}
@@ -1362,3 +1367,56 @@ main > section.wrap::before{content:"";position:absolute;inset:-20px 0 auto;heig
 .hmanual span{flex:1 1 240px;color:var(--muted);font-size:14px;line-height:1.5}
 .hmanual i{font-style:normal;font-weight:700;padding:6px 16px;border-radius:999px;background:var(--gilt);color:#1b1440}
 .hmanual:hover,.hmanual:focus-visible{border-color:var(--gilt);outline:none;background:linear-gradient(90deg,rgba(90,170,255,.4),rgba(140,206,255,.2))}
+
+/* a card that is played as another card (PR326 – PR329, Revise#432) */
+.sameas{margin:10px 0;padding:10px 12px;border-radius:10px;border:1.5px solid var(--gilt);background:rgba(255,212,71,.12);color:var(--ink);font-size:14px;line-height:1.55}
+.sameas a{color:var(--gilt)}
+
+/* Game Table → "Hide menu" (Revise#436): no header on the Game Table tab, the table takes the whole window */
+body.hdr-off[data-tab="table"] #hdr{display:none}
+body.hdr-off[data-tab="table"] #tableFrame{height:100vh;height:100dvh;border-top:0}
+
+/* Template: compact filter — Faction · Factor · Cost · Icon (Pack, Revise#441) */
+.tpl-flt{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
+.tpl-fl{display:inline-flex;align-items:center;gap:5px;padding:2px 4px 2px 9px;border-radius:999px;border:1px solid var(--line);background:rgba(6,8,40,.6);font-size:12px;color:var(--muted)}
+.tpl-fl.on{border-color:var(--gilt);color:var(--ink);background:rgba(255,212,71,.14)}
+.tpl-fl select{font:600 12px var(--f-body);color:var(--ink);background:transparent;border:0;padding:3px 2px;max-width:128px;cursor:pointer}
+.tpl-fl select option{color:#111;background:#fff}
+.tpl-fl select:focus-visible{outline:2px solid var(--gilt);outline-offset:1px;border-radius:6px}
+.tpl-flx{padding:3px 10px}
+/* Home: Contact us (Pack, Revise#441) */
+.contact-btn{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:30;display:inline-flex;align-items:center;gap:6px;background:#2f7fe0;color:#fff;border:1px solid #9fd0ff;border-radius:999px;padding:10px 18px;font:700 14px var(--f-body);box-shadow:0 6px 18px rgba(0,0,20,.55);cursor:pointer}
+.contact-btn:hover,.contact-btn:focus-visible{background:#4a95f0;outline:none;box-shadow:0 0 0 3px rgba(159,208,255,.5),0 6px 18px rgba(0,0,20,.55)}
+.contact-btn:active{scale:.96}
+
+/* ---- Deck against 60 cards (Pack, Revise#445): yellow below · green at 60 · red above ---- */
+.tpl-meter{--mc:var(--gilt)}
+.tpl-meter.full{--mc:var(--ok)}
+.tpl-meter.over{--mc:#ff5d6c}
+.tpl-meter i{background:linear-gradient(90deg,var(--mc) var(--p),rgba(170,182,255,.18) var(--p))}
+.tpl-meter .tpl-md b{font-size:15px;color:var(--mc)}
+.tpl-mcs{display:flex;flex-wrap:wrap;gap:2px 14px}
+.tpl-mc.ok b{color:var(--ok)} .tpl-mc.over b{color:#ff5d6c}
+.tpl-here.over b,.tpl-count.over{color:#ff5d6c}
+.tpl-dt.full{color:var(--ok)} .tpl-dt.over{color:#ff5d6c} .tpl-dt.under{color:var(--gilt)}
+.total.full b,.total.full span{color:var(--ok)}
+.total.under b{color:var(--gilt)}
+.total.over b,.total.over span{color:#ff5d6c}
+.total .deckbar{flex:1 0 100%;height:6px;border-radius:999px;--mc:var(--gilt);background:linear-gradient(90deg,var(--mc) var(--p),rgba(170,182,255,.18) var(--p))}
+.total.full .deckbar{--mc:var(--ok)} .total.over .deckbar{--mc:#ff5d6c}
+
+/* ---- Template filter: Faction and Icon as in the Card List (Pack, Revise#446) ---- */
+.tpl-fbtn{font-size:12px;padding:5px 10px}
+.tpl-fbtn .lbl{display:inline-flex;align-items:center;gap:5px}
+.tpl-fbtn .lbl img{width:18px;height:18px}
+.tpl-fbtn.on{border-color:var(--gilt);background:rgba(255,212,71,.14)}
+.tpl-fbtn.tinted{background:var(--fbg);color:#1b1d33}
+.tpl-fpanel{margin-top:6px}
+.tpl-fpanel .fgrid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+.tpl-fpanel .kgrid{max-height:min(38vh,300px)}
+@media (max-width:600px){.tpl-fpanel .fgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.tpl-fpanel .fchip{padding:6px 8px;gap:6px;font-size:12.5px}}
+
+/* ---- Bug reports: All / My reports (Pack, Revise#447) ---- */
+.tkflt{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:10px}
+.tkfn{font-size:13px;color:var(--muted)}
+.tkby{color:var(--ribbon)}

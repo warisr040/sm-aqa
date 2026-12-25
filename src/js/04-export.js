@@ -438,7 +438,7 @@ async function drawDeckImage(progress) {
   }
   const tx = PAD + bw + 32, t = deckTotal();
   x.fillStyle = "#f1f3ff"; x.font = `700 34px ${FONT}`; fitText(x, deck.name || "Deck", tx, PAD + 40, W - PAD - tx);
-  x.font = `700 26px ${MONO}`; x.fillStyle = t >= LIMITS.min && t <= LIMITS.deck ? "#4fe3a6" : "#ffd447";
+  x.font = `700 26px ${MONO}`; x.fillStyle = t === LIMITS.deck ? "#4fe3a6" : t > LIMITS.deck ? "#ff5d6c" : "#ffd447";   // 60 green · more red · fewer yellow (Revise#445)
   x.fillText(`${t} / ${LIMITS.deck} cards`, tx, PAD + 82);
   x.font = `700 16px ${FONT}`;
   let sx = tx, sy = PAD + 124;

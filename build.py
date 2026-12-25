@@ -158,8 +158,8 @@ def render_tickets(tickets):
         done = t.get("status") == "done"
         figs = "".join(f'<figure><figcaption><b>{esc(a)}</b> {esc(c)}</figcaption><img src="tickets/{esc(f)}" alt="{esc(a)}: {esc(c)}" loading="lazy" width="560"></figure>' for a, f, c in t.get("imgs", []))
         steps = "".join(f"<li>{esc(x)}</li>" for x in t.get("steps", []))
-        out.append(f'<article class="tk" id="{esc(t["id"])}"><header class="tkh"><span class="tkid">{esc(t["id"])}</span><div class="tkn"><h3>{esc(t["name"])} <span class="jp">{esc(t["jp"])}</span></h3>'
-                   f'<p class="tkm"><span>{esc(t["key"])}</span><span>{esc(t["type"])}</span><span>Reported on v{esc(t["reported"])}</span><span>{esc(t["where"])}</span></p></div>'
+        out.append(f'<article class="tk" id="{esc(t["id"])}" data-by="{esc(t.get("by", ""))}"><header class="tkh"><span class="tkid">{esc(t["id"])}</span><div class="tkn"><h3>{esc(t["name"])} <span class="jp">{esc(t["jp"])}</span></h3>'
+                   f'<p class="tkm"><span>{esc(t["key"])}</span><span>{esc(t["type"])}</span><span>Reported on v{esc(t["reported"])}</span><span>{esc(t["where"])}</span>{"<span class=tkby>Reported by ID " + esc(t["by"]) + "</span>" if t.get("by") else ""}</p></div>'
                    f'<span class="tkst{" done" if done else " closed" if t.get("status") == "closed" else ""}">{"Done · fixed in v" + esc(t.get("fixed", "")) if done else "Closed · not a bug" if t.get("status") == "closed" else "Open"}</span></header>'
                    f'<blockquote class="tkq"><p lang="th">{esc(t["th"])}</p><p class="tr">{esc(t["en"])}</p></blockquote>'
                    f'<div class="tkc"><section><h4>How it was broken down</h4><ol>{steps}</ol></section><section><h4>Cause</h4><p>{esc(t["cause"])}</p><h4>Fix</h4><p>{esc(t["fix"])}</p><h4>How it was checked</h4><p>{esc(t["check"])}</p></section></div>'
@@ -188,7 +188,7 @@ def main():
     site_ver = json.loads((SRC / "changelog.json").read_text(encoding="utf-8"))[0]["v"]
     shared = f"window.AA_SITE_VER = {json.dumps(site_ver)};\n" + shared
     # Revise#409: report id → [ticket, status], so the Card reports manager can tell new reports from handled ones
-    shared = "window.AA_TICKETS = " + json.dumps({t["rid"]: [t["id"], t.get("status", "open")] for t in json.loads((SRC / "tickets.json").read_text(encoding="utf-8")) if t.get("rid")}) + ";\n" + shared
+    shared = "window.AA_TICKETS = " + json.dumps({r: [t["id"], t.get("status", "open")] for t in json.loads((SRC / "tickets.json").read_text(encoding="utf-8")) for r in [t.get("rid")] + list(t.get("rids") or []) if r}) + ";\n" + shared
     js = js + "\n" + shared
     # Basic decks for Deck Builder → Template (Pack, 2026-11-05): src/data/basic_decks.txt (an "All decks" export) → const BASIC_DECKS_TXT
     js = "const BASIC_DECKS_TXT = " + json.dumps((SRC / "data" / "basic_decks.txt").read_text(encoding="utf-8"), ensure_ascii=False) + ";\n" + js
@@ -248,7 +248,9 @@ def main():
     sys.path.insert(0, str(ROOT / "tools" / "manual"))
     import manual as manual_page
     _cl = json.loads((SRC / "changelog.json").read_text(encoding="utf-8"))[0]
-    manual_page.make(str(OUT / "manual.html"), _cl["v"], _cl["date"])
+    _st = {}
+    for _c in compiled.values(): _st[_c.get("status")] = _st.get(_c.get("status"), 0) + 1
+    manual_page.make(str(OUT / "manual.html"), _cl["v"], _cl["date"], _st)   # the card counts of this build (Revise#429)
     shutil.copytree(ASSETS / "help", OUT / "help")
     shutil.copytree(ASSETS / "icons", OUT / "icons")
     shutil.copytree(ASSETS / "tabicons", OUT / "tabicons")   # tab icons (Home: Pack's image; Card List: the card back)

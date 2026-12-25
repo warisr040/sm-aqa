@@ -1984,7 +1984,7 @@ if (fs.existsSync(DATA_JS)) {
       eq(S().draft && S().draft.cost, 3, "attack cost 1 + Boost 2");
       g.ok({ t: "cancel", seat: a });
       // EP245: ≪ブレイクカードのコスト≫は、そのオーナーの手札に戻る — its own cost too
-      eq(REAL.card("A3-EP EP245").costBack, { to: "hand" }, "EP245: costBack");
+      eq(REAL.card("A3-EP EP245").costBack, undefined, "EP245: her own cost is not returned — she is not on the field yet when it is paid (Revise#450, reversing Revise#325)");
       // 1167: +X = same-name cards in every Damage Pile
       const host = g.char(a, vanilla("Polestar Empire"), "front"), pm = Object.values(st.cards).find(x => x.owner === a && x.key === "A3-07 1167");
       AA4.moveCard(ctx, pm.id, { z: "char", ch: host, role: "perm" }); AA4.touch(st);
@@ -3505,13 +3505,24 @@ if (fs.existsSync(DATA_JS)) {
     test("M5 (9): A4-04 0711 · A4-04 0774 · A3-EX03 EX0326 · A3-EX04 EX0484 · A4-EX02 EX810 · A4-PR PR140 are automatic", () => {
       const keys = ["A4-04 0711", "A4-04 0774", "A3-EX03 EX0326", "A3-EX04 EX0484", "A4-EX02 EX810", "A4-PR PR140"];
       eq(keys.map(k => REAL.card(k).status), keys.map(k => (REAL.card(k).simplified ? "partial" : "auto")), "statuses");
-      { // 0711: name a class of the target → Intercept and ±0/+X/+X
-        const g = PG(["A4-04 0711"]), S = g.S, { a } = g; giveFactor(g, a, "Darklore", 3); for (const id of AA4.controlledOf(S(), a)) g.give(id, 1);
-        const t = AA4.controlledOf(S(), a)[0], s0 = AA4.charStats(S(), REAL, t);
-        g.toPhase("main"); g.play(a, g.hand(a, "A4-04 0711"), [{ ch: t }]);
-        const d = S().decisions[0]; assert(d && d.options.every(i => s0.icons.includes(i)), "the classes of the target are offered");
-        const ic = d.options[0], x = AA4.controlledOf(S(), a).filter(c => AA4.charStats(S(), REAL, c).icons.includes(ic)).length; g.choose([ic]);
-        const s1 = AA4.charStats(S(), REAL, t); eq([!!s1.skills.intercept, s1.at - s0.at, s1.de - s0.de], [true, x, x], "Intercept and +X/+X with X = " + x);
+      { // 0711 (Revise#431): the class is named when the card is declared; the target must have it → Intercept and ±0/+X/+X
+        const g = PG(["A4-04 0711"]), S = g.S, { a, b } = g; giveFactor(g, a, "Darklore", 3); for (const id of AA4.controlledOf(S(), a)) g.give(id, 1);
+        const t = AA4.controlledOf(S(), a)[0], s0 = AA4.charStats(S(), REAL, t), foe = g.fch(b, "Eraser");
+        g.toPhase("main"); g.ok({ t: "declare", seat: a, kind: "set", card: g.hand(a, "A4-04 0711") });
+        const d = S().decisions[0], mine = new Set(AA4.controlledOf(S(), a).flatMap(c => AA4.charStats(S(), REAL, c).icons));
+        assert(d && /name a class/.test(d.reason) && S().draft && S().draft.icon === undefined && !S().draft.paid.length, "the class is asked first, before the cost is paid");
+        assert(d.options.length === mine.size && d.options.every(i => mine.has(i)), "only the classes that leave a valid target (your Controlled Characters') are offered");
+        const ic = s0.icons[0], x = AA4.controlledOf(S(), a).filter(c => AA4.charStats(S(), REAL, c).icons.includes(ic)).length; g.choose([ic]);
+        eq([S().draft.icon, S().effIcon], [ic, ic], "the class is named");
+        g.pay(a); eq(S().draft.step, "target", "then the target");
+        const other = AA4.controlledOf(S(), a).find(c => !AA4.charStats(S(), REAL, c).icons.includes(ic));
+        if (other) g.no({ t: "target", seat: a, targets: [{ ch: other }] }, "");
+        g.ok({ t: "target", seat: a, targets: [{ ch: t }] });
+        eq(S().stack[S().stack.length - 1].icon, ic, "the declaration keeps the class");
+        S().effIcon = null;   // another card named something else meanwhile
+        g.passAll();
+        const s1 = AA4.charStats(S(), REAL, t); eq([S().decisions.length, !!s1.skills.intercept, s1.at - s0.at, s1.de - s0.de], [0, true, x, x], "no question when it takes effect: Intercept and +X/+X with X = " + x);
+        void foe;
       }
       { // 0774: a Character card of the second faction comes from the deck
         const g = PG(["A4-04 0774"]), S = g.S, { a } = g; giveFactor(g, a, "Eraser", 3); giveFactor(g, a, "Darklore", 2);
@@ -3562,6 +3573,439 @@ if (fs.existsSync(DATA_JS)) {
       const d = S().decisions[0]; assert(d && d.options.every(id => REAL.card(S().cards[id].key).faction === "E.G.O."), "in discard " + S().players[a].zones.discard.filter(id => REAL.card(S().cards[id].key).faction === "E.G.O.").length + " — 10 E.G.O. cards in the Discard Pile: an E.G.O. card of the deck is chosen");
       g.choose(d2 => d2.options.slice(0, 1)); eq(S().players[a].zones.hand.length - h0, 1, "1 draw + 1 chosen card − the card played");
       assert(!S().decisions.length && !S().draft, "under 20: nothing more");
+    });
+    test("Revise#429: Draw / Charge / Bind / Boost are kept one by one — Akane Rin (PR317) under 皆川麗夢 has its Charge X and the Charge of the card below", () => {
+      const g = PG(["A3-PR PR317", "A3-10 1500", "A3-01 0040"]), S = g.S, { a } = g;
+      const ch = g.ch(a, "A3-01 0040"); g.on(a, ch, "A3-PR PR317");
+      eq([AA4.charStats(S(), REAL, ch).skillList.charge, AA4.charStats(S(), REAL, ch).skills.charge], [[1], 1], "alone: Charge X = 1 (one card named 明音 鈴)");
+      const r = g.fch(a, "E.G.O."); g.on(a, r, "A3-10 1500");
+      let st = AA4.charStats(S(), REAL, ch);
+      eq([st.skillList.charge.slice().sort(), st.skills.charge, AA4.skillWords("charge", st.skillList.charge)], [[1, 1], 2, ["2 × Charge 1"]], "with 皆川麗夢: its own Charge 1 and the Charge 1 of the Character card below — 2 × Charge 1, both work");
+      eq([st.skillList.bind, st.skills.bind, !!st.skills.shield], [[1], 1, true], "the Bind 1 of the card below, and Shield");
+      eq(AA4.playerStats(S(), REAL, a).charge, 2, "the Charge Phase counts both");
+      g.on(a, ch, "A3-PR PR317");
+      st = AA4.charStats(S(), REAL, ch);
+      eq([st.skillList.charge.slice().sort(), st.skills.charge, AA4.skillWords("charge", st.skillList.charge)], [[1, 2], 3, ["Charge 1", "Charge 2"]], "a second 明音 鈴 on top: Charge 2 (X = 2) and Charge 1 — not “Charge 3”");
+    });
+    test("Revise#429: 2 × Bind 1 is paid with 1 power card; “1 skill is negated” takes one Bind 1 away and the other still works (EP413)", () => {
+      const g = PG(["A3-01 0040", "A3-03 0555", "A4-EP EP413"]), S = g.S, { a } = g;
+      const ch = g.ch(a, "A3-01 0040"); g.on(a, ch, "A3-03 0555", "perm"); g.give(ch, 1);
+      const binds = () => AA4.keepOptions(S(), REAL, ch, {}).filter(o => o.k === "bind").map(o => o.n);
+      let st = AA4.charStats(S(), REAL, ch);
+      eq([st.skillList.bind, st.skills.bind, AA4.skillWords("bind", st.skillList.bind), binds()], [[1, 1], 1, ["2 × Bind 1"], [1]], "Bind 1 of the card and Bind 1 of the Permanent: 2 × Bind 1, one way to pay — 1 power card, never 2");
+      const m = g.fch(a, "E.G.O."); const ec = g.on(a, m, "A4-EP EP413"); g.give(m, 4);
+      g.toPhase("main");
+      const use = () => { g.ok({ t: "declare", seat: a, kind: "effect", ch: m, card: ec, i: 0 }); g.pay(a); if (S().draft && S().draft.step === "target") g.ok({ t: "target", seat: a, targets: [{ ch }] }); for (let k = 0; k < 6 && S().stack.length && !S().decisions.length; k++) g.ok({ t: "pass", seat: AA4.priorityNow(S()) }); };
+      use();
+      const d = S().decisions[0];
+      assert(d && d.options.includes("bind:1") && d.labels[d.options.indexOf("bind:1")] === "Bind 1 (1 of 2)" && d.options.includes("charge:1"), "the choice lists one Bind 1 of the two: " + JSON.stringify(d && d.labels));
+      g.choose(["bind:1"]);
+      st = AA4.charStats(S(), REAL, ch);
+      eq([st.skillList.bind, st.skills.bind, binds(), st.skills.charge], [[1], 1, [1], 1], "one Bind 1 is negated — the other Bind 1 still works; Charge untouched");
+      use(); g.choose(["bind:1"]);
+      st = AA4.charStats(S(), REAL, ch);
+      eq([st.skillList.bind, st.skills.bind, binds()], [[], undefined, []], "the second one negated too: no Bind left");
+    });
+    test("Revise#429: Boost 1 and Boost 1 are 2 × Boost 1 (an attack may add 1, not 2); Bind 0 keeps a character without paying (A3-21 3021)", () => {
+      const g = PG(["A4-EX01 EX0709", "A3-16 2284", "A3-21 3021"]), S = g.S, { a, b } = g;
+      const ch = g.ch(a, "A4-EX01 EX0709"); g.on(a, ch, "A3-16 2284", "perm"); g.give(ch, 3);
+      const st = AA4.charStats(S(), REAL, ch);
+      eq([st.skillList.boost, st.skills.boost, AA4.skillWords("boost", st.skillList.boost)], [[1, 1], 1, ["2 × Boost 1"]], "2 × Boost 1");
+      g.toPhase("main");
+      assert(!AA4.planBattle(S(), REAL, a, { kind: "attack", ch, target: { seat: b }, boost: 1 }).reason, "Boost 1 may be used");
+      assert(/Boost/.test(AA4.planBattle(S(), REAL, a, { kind: "attack", ch, target: { seat: b }, boost: 2 }).reason || ""), "Boost 2 is refused");
+      eq(AA4.candidates(S(), REAL, "P" + a, a).filter(c => c.kind === "attack" && c.ch === ch && c.boost).map(c => c.boost), [1], "the menu offers Boost 1 only");
+      // Bind 0
+      giveFactor(g, a, "Darklore", 1); const plain = g.fch(a, "E.G.O."); g.give(plain, 1);
+      eq(AA4.keepOptions(S(), REAL, plain, {}).filter(o => o.k === "bind").length, 0, "no Bind before");
+      g.play(a, g.hand(a, "A3-21 3021"), [{ ch: plain }]);
+      const st2 = AA4.charStats(S(), REAL, plain);
+      eq([st2.skillList.bind, st2.skills.bind, st2.icons.includes("ドラグーン♂"), AA4.keepOptions(S(), REAL, plain, {}).filter(o => o.k === "bind").map(o => [o.n, o.label])], [[0], 0, true, [[0, "Bind 0: no power card is paid"]]], "真龍の血: Dragoon♂ and Bind 0 — a way to stay that costs no power card");
+      const p0 = S().chars[plain].power.length, ctx = { S: S(), db: REAL, events: [] }; ctx.emit = e => ctx.events.push(e);
+      AA4.defeat(ctx, plain, { why: "test" });
+      const d = S().decisions[0];
+      assert(d && d.labels[1] === "Keep — Bind 0: no power card is paid", "the owner is asked: keep it with Bind 0");
+      g.choose(["keep0"]);
+      assert(S().chars[plain] && S().chars[plain].power.length === p0, "defeated with Bind 0: it stays and keeps its power card" + JSON.stringify(d && d.options));
+    });
+    test("Revise#431: a class is named when the card is declared — A3-25 3731 (both effects) and A4-03 0576", () => {
+      eq(["A3-25 3731", "A4-04 0711", "A4-03 0576"].map(k => [REAL.card(k).status, !!REAL.card(k).play.declIcon, REAL.card(k).simplified || ""]), [["auto", true, ""], ["auto", true, ""], ["auto", true, ""]], "automatic, with the class named at the declaration");
+      const decl = (g, seat, key, mode) => { g.ok(Object.assign({ t: "declare", seat, kind: "set", card: g.hand(seat, key) }, mode == null ? {} : { mode })); const d = g.S().decisions[0]; assert(d && /name a class/.test(d.reason), key + ": the class is asked at the declaration"); return d; };
+      { // 3731, effect 1: your Controlled Characters take no battle damage from characters of the named class
+        const g = PG(["A3-25 3731"]), S = g.S, { a, b } = g; giveFactor(g, a, "Darklore", 2); for (const id of AA4.controlledOf(S(), a)) g.give(id, 1);
+        const foe = g.fch(b, "Eraser"), ic = AA4.charStats(S(), REAL, foe).icons[0];
+        g.toPhase("main"); const d = decl(g, a, "A3-25 3731", 0);
+        assert(d.options.includes(ic) && d.options.length > 20, "any class of the game may be named (no target to keep valid)");
+        g.choose([ic]); g.pay(a); g.passAll();
+        const mineAll = AA4.controlledOf(S(), a).map(c => AA4.charStats(S(), REAL, c).noDamage.some(q => q.battle && q.fromSel && q.fromSel.icons.includes(ic)));
+        eq([S().decisions.length, mineAll.every(Boolean)], [0, true], "no battle damage from characters with " + ic);
+      }
+      { // 3731, effect 2: the characters of the named class are not affected by Project cards and effects
+        const g = PG(["A3-25 3731"]), S = g.S, { a } = g; giveFactor(g, a, "Darklore", 2); for (const id of AA4.controlledOf(S(), a)) g.give(id, 1);
+        const mine = g.fch(a, "E.G.O."), ic = AA4.charStats(S(), REAL, mine).icons[0];
+        g.toPhase("main"); decl(g, a, "A3-25 3731", 1); g.choose([ic]); g.pay(a); g.passAll();
+        const hit = Object.keys(S().chars).filter(id => AA4.charStats(S(), REAL, id).icons.includes(ic)), rest = Object.keys(S().chars).filter(id => !hit.includes(id));
+        const sh = id => AA4.charStats(S(), REAL, id).untargetable.some(u => (u.from || []).includes("Project"));
+        eq([hit.length > 0, hit.every(sh), rest.some(sh)], [true, true, false], "the characters with " + ic + " are shielded, the others are not");
+      }
+      { // 0576: +1/+1・+(1)/+1 to your Controlled Characters of the named class
+        const g = PG(["A4-03 0576"]), S = g.S, { a } = g; giveFactor(g, a, "Eraser", 4); for (const id of AA4.controlledOf(S(), a)) g.give(id, 1);
+        const t = AA4.controlledOf(S(), a)[0], ic = AA4.charStats(S(), REAL, t).icons[0], s0 = AA4.charStats(S(), REAL, t);
+        g.toPhase("main"); decl(g, a, "A4-03 0576"); g.choose([ic]); g.pay(a); g.passAll();
+        const s1 = AA4.charStats(S(), REAL, t);
+        eq([S().decisions.length, s1.se - s0.se, s1.de - s0.de, s1.at > s0.at], [0, 1, 1, true], "the class named at the declaration is used when it takes effect");
+      }
+    });
+    test("Revise#430: 夜の魔女“リリス” (A3-12 1786) — the cost of every Break card goes back to its owner's hand, on any character", () => {
+      const hostIcons = REAL.card(factionChars("E.G.O.", 2)[0]).icons || [];
+      const brk = REAL.all().find(c => c.type === "Break" && c.faction === "E.G.O." && c.cost === 1 && !c.name && c.status === "auto" && Object.keys(c.factor || {}).length === 1 && (c.factor["E.G.O."] || 9) <= 2 && !c.costBack && !c.breakCond && (c.icons || []).some(i => hostIcons.includes(i)) && !(c.abilities || []).some(x => x.mod && x.mod.key === "dest")).key;
+      const g = PG(["A3-12 1786", brk]), S = g.S, { a } = g;
+      const l = g.fch(a, "WIZ-DOM"); g.on(a, l, "A3-12 1786");
+      giveFactor(g, a, "E.G.O.", 2); const host = g.ch(a, factionChars("E.G.O.", 2)[0]); g.give(host, 2);
+      g.toPhase("main");
+      const card = g.hand(a, brk), h0 = S().players[a].zones.hand.length, paid = S().chars[host].power.slice();
+      g.ok({ t: "declare", seat: a, kind: "set", card }); g.pay(a);
+      if (S().draft && S().draft.step === "target") g.ok({ t: "target", seat: a, targets: [{ ch: host }] });
+      g.passAll();
+      eq([AA4.topOf(S().chars[host]) === card, S().players[a].zones.hand.length, paid.filter(id => S().cards[id].place.z === "hand").length], [true, h0, 1], "a Break card set on ANOTHER character: its cost (1 power card) is in the hand — the hand is as large as before (−1 card played, +1 cost)");
+    });
+    test("Revise#440: 幽体離脱 (A3-20 2769) follows the target's power cards while it lasts; ペンタグラム (A4-05 0885) lets Fast cards be declared on its target — they have no effect on it", () => {
+      { // 2769: mental Attack = the power cards now
+        const g = PG(["A3-20 2769"]), S = g.S, { a } = g; giveFactor(g, a, "WIZ-DOM", 2);
+        const t = g.fch(a, "E.G.O."); g.give(t, 2); const payer = AA4.controlledOf(S(), a).find(id => id !== t); g.give(payer, 1);
+        g.toPhase("main");
+        g.ok({ t: "declare", seat: a, kind: "set", card: g.hand(a, "A3-20 2769") }); g.ok({ t: "pay", seat: a, cards: S().chars[payer].power.slice(0, 1) });
+        if (S().draft && S().draft.step === "target") g.ok({ t: "target", seat: a, targets: [{ ch: t }] }); g.passAll();
+        let st = AA4.charStats(S(), REAL, t);
+        eq([st.at, st.atM, st.atN], [2, 2, 0], "2 power cards: mental Attack (2), no normal Attack");
+        g.ok({ t: "move", seat: a, card: S().chars[t].power[0], to: { z: "discard" } });
+        st = AA4.charStats(S(), REAL, t); eq([st.at, st.atM], [1, 1], "a power card leaves: (1) — worked out again, not fixed when the card took effect");
+        const deck = S().players[a].zones.deck; g.ok({ t: "move", seat: a, card: deck[deck.length - 1], to: { z: "char", ch: t, role: "power" } }); g.ok({ t: "move", seat: a, card: deck[deck.length - 2], to: { z: "char", ch: t, role: "power" } });
+        eq(AA4.charStats(S(), REAL, t).at, Math.min(3, S().chars[t].power.length), "power cards added: it goes up with them");
+      }
+      { // 0885: a Fast card may be declared on the target, and does nothing to it
+        const g = PG(["A4-05 0885", "A3-21 3021"]), S = g.S, { a } = g; giveFactor(g, a, "WIZ-DOM", 2); giveFactor(g, a, "Darklore", 2);
+        const t = g.fch(a, "E.G.O."); const payers = AA4.controlledOf(S(), a).filter(id => id !== t); for (const id of payers) giveMax(g, id, 2);
+        assert(payers.reduce((n, id) => n + S().chars[id].power.length, 0) >= 4 && !S().decisions.length, "set-up: 4 power cards to pay with");
+        g.toPhase("main");
+        const playOn = (key, n) => { g.ok({ t: "declare", seat: a, kind: "set", card: g.hand(a, key) }); g.ok({ t: "pay", seat: a, cards: payers.flatMap(p => S().chars[p].power).slice(0, n) }); if (S().draft && S().draft.step === "target") g.ok({ t: "target", seat: a, targets: [{ ch: t }] }); g.passAll(); };
+        playOn("A4-05 0885", 1);
+        const u = AA4.charStats(S(), REAL, t).untargetable.find(x => (x.from || []).includes("Fast"));
+        assert(u && u.soft, "Pentagram is on the target");
+        const c2 = g.hand(a, "A3-21 3021");
+        { const why = AA4.planDeclaration(S(), REAL, a, { t: "declare", kind: "set", card: c2 }).reason; assert(!why, "another Fast card may still be declared: " + why); }
+        g.ok({ t: "declare", seat: a, kind: "set", card: c2 }); g.ok({ t: "pay", seat: a, cards: payers.flatMap(p => S().chars[p].power).slice(0, 3) });
+        assert(AA4.draftTargets(S(), REAL, S().draft).some(x => x.ch === t), "…and the protected character may be its target");
+        g.ok({ t: "target", seat: a, targets: [{ ch: t }] }); g.passAll();
+        const st = AA4.charStats(S(), REAL, t);
+        eq([st.icons.includes("ドラグーン♂"), st.skills.bind, S().cards[c2].place.z], [false, undefined, "discard"], "when it takes effect it does nothing to that character (no Dragoon♂, no Bind 0); the card is used up");
+      }
+    });
+    test("Revise#430: リリス — the cost of ANOTHER player's Break card goes back to that player's hand too (Pack's online report)", () => {
+      const hostK = factionChars("E.G.O.", 2)[0], hostIcons = REAL.card(hostK).icons || [];
+      const brk = REAL.all().find(c => c.type === "Break" && c.faction === "E.G.O." && c.cost === 1 && !c.name && c.status === "auto" && Object.keys(c.factor || {}).length === 1 && (c.factor["E.G.O."] || 9) <= 2 && !c.costBack && !c.breakCond && (c.icons || []).some(i => hostIcons.includes(i)) && !(c.abilities || []).some(x => x.mod && x.mod.key === "dest")).key;
+      const g = PG(["A3-12 1786", brk]), S = g.S, { a, b } = g;
+      const l = g.fch(b, "WIZ-DOM"); g.on(b, l, "A3-12 1786");   // Lilith belongs to the other player
+      giveFactor(g, a, "E.G.O.", 2); const host = g.ch(a, hostK); g.give(host, 2);
+      g.toPhase("main");
+      const card = g.hand(a, brk), h0 = S().players[a].zones.hand.length, paid = S().chars[host].power.slice();
+      g.ok({ t: "declare", seat: a, kind: "set", card }); g.pay(a);
+      if (S().draft && S().draft.step === "target") g.ok({ t: "target", seat: a, targets: [{ ch: host }] });
+      g.passAll();
+      eq([AA4.topOf(S().chars[host]) === card, S().players[a].zones.hand.length, paid.filter(id => S().cards[id].place.z === "hand").length], [true, h0, 1], "my Break card, the other player's Lilith: my cost is back in my hand");
+    });
+    test("Revise#448: “one faction of your choice” is asked (PP094 星野 飛鳥); both sides of a battle are filtered before either is hit (3756 ザラーム)", () => {
+      { const g = PG(["A3-11 1598", "A3-PP PP094"]), S = g.S, { a, b } = g; giveFactor(g, a, "E.G.O.", 3);
+        const h = g.fch(a, "E.G.O."); g.on(a, h, "A3-11 1598"); g.give(h, 2);
+        const d1 = g.fch(b, "Darklore"), d2 = g.fch(b, "Darklore", "back");
+        g.toPhase("main");
+        g.ok({ t: "declare", seat: a, kind: "set", card: g.hand(a, "A3-PP PP094") }); g.pay(a); if (S().draft && S().draft.step === "target") g.ok({ t: "target", seat: a, targets: [{ ch: h }] });
+        let asked = null;
+        for (let k = 0; k < 14 && (S().stack.length || S().decisions.length); k++) { if (S().decisions.length) { const d = S().decisions[0]; if (/Choose a faction/.test(d.reason)) { asked = d.options.slice(); g.choose(["Darklore"]); } else g.choose(x => x.options.slice(0, Math.max(1, x.min || 0))); } else g.ok({ t: "pass", seat: AA4.priorityNow(S()) == null ? a : AA4.priorityNow(S()) }); }
+        assert(asked && asked.includes("Darklore") && asked.includes("E.G.O."), "the faction is asked when the card is set: " + JSON.stringify(asked));
+        const hit = g.log.events().filter(e => e.e === "damaged").map(e => e.ch);
+        assert(hit.includes(d1) && hit.includes(d2) && !hit.includes(h), "2 damage to every Darklore character, none to the E.G.O. ones: " + JSON.stringify(hit));
+      }
+      { const g = PG(["A3-25 3755", "A3-25 3756"]), S = g.S, { a } = g;
+        const z = g.fch(a, "E.G.O."); g.on(a, z, "A3-25 3755"); g.on(a, z, "A3-25 3756"); g.give(z, 4);
+        const t = g.ch(a, factionChars("Darklore", 2)[0], "active");
+        g.toPhase("main");
+        g.ok({ t: "declare", seat: a, kind: "attack", ch: z, target: { ch: t } }); g.pay(a);
+        for (let k = 0; k < 14 && (S().stack.length || S().battle || S().decisions.length); k++) { if (S().decisions.length) g.choose(d => d.options.slice(0, Math.max(1, d.min || 0))); else g.ok({ t: "pass", seat: AA4.priorityNow(S()) == null ? a : AA4.priorityNow(S()) }); }
+        const ev = g.log.events().filter(e => e.e === "damaged" && e.ch === z).pop();
+        assert(!S().chars[t], "the Active Area character is defeated");
+        assert(ev && ev.normal === 0 && ev.asked.normal > 0 && ev.cancelled.length === 1, "Zalam takes no battle damage from a character with power ≤ its own, though that character was defeated in the same moment: " + JSON.stringify(ev && [ev.asked, ev.normal, ev.cancelled]));
+      }
+    });
+    test("Revise#448: ウロボロス・リング goes back to the hand at the end of the Main Phase; セラフィック・フェザー takes X from the Break card; 舞原 ゆりか bans only a freely named X", () => {
+      { const g = PG(["A3-11 1689"]), S = g.S, { a } = g; giveFactor(g, a, "Darklore", 3);
+        const t = g.fch(a, "Darklore"); const payer = AA4.controlledOf(S(), a).find(id => id !== t); g.give(payer, 2);
+        g.toPhase("main");
+        const c = g.hand(a, "A3-11 1689");
+        g.ok({ t: "declare", seat: a, kind: "set", card: c, x: 1 }); g.pay(a); if (S().draft && S().draft.step === "target") g.ok({ t: "target", seat: a, targets: [{ ch: t }] }); g.passAll();
+        eq(S().cards[c].place.z, "special", "it stays while it lasts");
+        g.toPhase("charge");
+        eq(S().cards[c].place.z, "hand", "end of the Main Phase: back in its owner's hand (it used to end in the Discard Pile)");
+      }
+      { const host = REAL.all().find(c => c.type === "Character" && !c.name && c.se != null && c.faction === "Eraser" && (c.icons || []).includes("イレイザー")).key;
+        const g = PG(["A3-11 1742", "A3-01 0189", host]), S = g.S, { a } = g; giveFactor(g, a, "Eraser", 2);
+        const t = g.ch(a, host, "active"); const payer = AA4.controlledOf(S(), a)[0]; g.give(payer, 1);
+        g.toPhase("main");
+        const c = g.hand(a, "A3-11 1742"), br = g.hand(a, "A3-01 0189");
+        const plan = AA4.planDeclaration(S(), REAL, a, { t: "declare", kind: "set", card: c });
+        eq([plan.reason, plan.cost, plan.xMode], [undefined, 1, "def"], "X = the cost of the only Eraser Break card in the hand (1): nothing to guess");
+        g.ok({ t: "declare", seat: a, kind: "set", card: c }); g.pay(a); g.ok({ t: "target", seat: a, targets: [{ ch: t }] });
+        for (let k = 0; k < 14 && (S().stack.length || S().decisions.length || S().draft); k++) { if (S().decisions.length) g.choose(d => d.options.slice(0, 1)); else if (S().draft) { if (S().draft.step === "pay") g.pay(a); else g.ok({ t: "target", seat: a, targets: AA4.draftTargets(S(), REAL, S().draft).slice(0, 1) }); } else g.ok({ t: "pass", seat: AA4.priorityNow(S()) == null ? a : AA4.priorityNow(S()) }); }
+        assert(S().chars[t].stack.includes(br) && AA4.isControlled(S().chars[t]), "the Break card is set on the Active Area character, which moves to the Control Area");
+        // without such a Break card it is refused with the reason
+        const g2 = PG(["A3-11 1742", host]); giveFactor(g2, g2.a, "Eraser", 2); g2.ch(g2.a, host); g2.give(AA4.controlledOf(g2.S(), g2.a)[0], 1); g2.toPhase("main");
+        const hand2 = g2.S().players[g2.a].zones.hand.filter(id => { const i = REAL.card(g2.S().cards[id].key); return i.type === "Break" && (i.icons || []).some(x => /^イレイザー/.test(x)); });
+        if (!hand2.length) assert(/No card in your hand/.test(AA4.planDeclaration(g2.S(), REAL, g2.a, { t: "declare", kind: "set", card: g2.hand(g2.a, "A3-11 1742") }).reason || ""), "no Eraser Break card in the hand: refused, with the reason");
+      }
+      { const g = PG(["A3-22 3119", "A3-11 1689", "A3-11 1742"]), S = g.S, { a } = g;
+        const h = g.fch(a, "E.G.O."); g.on(a, h, "A3-22 3119"); giveFactor(g, a, "Darklore", 3); giveFactor(g, a, "Eraser", 1); g.give(AA4.controlledOf(S(), a)[1], 1);
+        g.toPhase("main");
+        assert(/Banned/.test(AA4.planDeclaration(S(), REAL, a, { t: "declare", kind: "set", card: g.hand(a, "A3-11 1689") }).reason || ""), "a card whose X the player names freely (ウロボロス・リング) can't be declared");
+        assert(!/Banned/.test(AA4.planDeclaration(S(), REAL, a, { t: "declare", kind: "set", card: g.hand(a, "A3-11 1742") }).reason || ""), "a card whose X the text defines (セラフィック・フェザー) is not banned");
+      }
+    });
+    test("Revise#448: ルビーストライク (0544) — 3 Breakthroughs counted, +3 Attack, Penetrate; on Forna: Initiative and the battle opponent's Bind off", () => {
+      const pk = factionChars("Polestar Empire", 1)[0], g = PG(["A4-03 0544", "A4-04 0785", "A4-04 0737", pk]), S = g.S, { a } = g; g.ch(a, pk, "back"); g.ch(a, pk, "back");
+      const f3 = g.fch(a, "E.G.O."); g.on(a, f3, "A4-04 0785"); const f1 = g.fch(a, "E.G.O."); g.on(a, f1, "A4-04 0737"); g.give(f3, 2);
+      eq([AA4.breakthroughCount(S(), REAL, f3), AA4.breakthroughCount(S(), REAL, f1)], [3, 1], "“ブレイクスルー ブレイクスルー ブレイクスルー” counts 3; one Breakthrough counts 1");
+      g.toPhase("main");
+      const c = g.hand(a, "A4-03 0544"), at0 = AA4.charStats(S(), REAL, f3).at;
+      g.ok({ t: "declare", seat: a, kind: "set", card: c }); g.pay(a);
+      eq(AA4.draftTargets(S(), REAL, S().draft).map(x => x.ch), [f3], "only the character with 3 or more Breakthroughs may be the target");
+      g.ok({ t: "target", seat: a, targets: [{ ch: f3 }] }); g.passAll();
+      const st = AA4.charStats(S(), REAL, f3);
+      eq([st.at - at0, !!st.skills.penetrate, !!st.skills.initiative], [3, true, true], "+3 Attack, Penetrate; the target counts as Forna Swedenborg → Initiative");
+      const off = S().modifiers.find(m => m.to === "battleOpp" && m.src && m.src.ch === f3 && m.key === "skill" && m.op === "remove" && m.value.id === "bind");
+      assert(off && off.until === "turn", "a lasting “your battle opponent has no Bind” follows the target until the end of the turn");
+    });
+    test("Revise#448: 遼丹 (2949) — X chosen characters get a mental Attack = their power cards; a player they attack discards the hand and draws as many", () => {
+      const ak = factionChars("Arayashiki", 1)[0], g = PG(["A3-21 2949", ak, ak]), S = g.S, { a, b } = g; for (let i = 0; i < 3; i++) g.ch(a, ak, "back");
+      const t = g.fch(a, "E.G.O."); g.give(t, 1); const payer = AA4.controlledOf(S(), a).find(id => id !== t); g.give(payer, 1);
+      g.toPhase("main");
+      g.ok({ t: "declare", seat: a, kind: "set", card: g.hand(a, "A3-21 2949"), x: 1 }); g.ok({ t: "pay", seat: a, cards: S().chars[payer].power.slice(0, 1) });
+      for (let k = 0; k < 10 && (S().stack.length || S().decisions.length); k++) { if (S().decisions.length) { const d = S().decisions[0]; assert(/Choose 1 character/.test(d.reason), "the character is named when it takes effect: " + d.reason); g.choose([AA4.topOf(S().chars[t])]); } else g.ok({ t: "pass", seat: AA4.priorityNow(S()) == null ? a : AA4.priorityNow(S()) }); }
+      const st = AA4.charStats(S(), REAL, t);
+      eq([st.at, !!st.atMental], [1, true], "mental Attack (1) = its 1 power card");
+      const hand0 = S().players[b].zones.hand.slice(); assert(hand0.length > 0, "set-up: the other player holds cards");
+      g.ok({ t: "declare", seat: a, kind: "attack", ch: t, target: { seat: b } }); g.pay(a);
+      for (let k = 0; k < 16 && (S().stack.length || S().battle || S().decisions.length); k++) { if (S().decisions.length) g.choose(d => d.options.slice(0, Math.max(1, d.min || 0))); else if (S().battle && S().battle.step === "guard") g.ok({ t: "noGuard", seat: b }); else g.ok({ t: "pass", seat: AA4.priorityNow(S()) == null ? a : AA4.priorityNow(S()) }); }
+      const hand1 = S().players[b].zones.hand;
+      assert(hand0.every(id => S().cards[id].place.z === "discard"), "the attacked player's whole hand is discarded");
+      eq(hand1.length, hand0.length, "…and that player draws as many cards");
+    });
+    test("Revise#448: 世界 (3693) — fetched when declared, stays for the game, abilities by the number of Worlds in effect", () => {
+      const g = PG(["A3-25 3693", "A3-25 3693"]), S = g.S, { a } = g; giveFactor(g, a, "WIZ-DOM", 6); for (const id of AA4.controlledOf(S(), a)) giveMax(g, id, 2);
+      const wz = AA4.controlledOf(S(), a)[0];
+      const rb = REAL.all().find(c => c.type === "Break" && c.faction === "WIZ-DOM" && c.breakRule && c.breakRule.onlyName && c.status === "auto");
+      const probe = () => { const r = AA4.breakCheck ? AA4.breakCheck(S(), REAL, a, wz, null, rb) : null; return r; };
+      for (const id of Object.values(S().cards).filter(c => c.owner === a && c.key === "A3-25 3693" && c.place.z === "hand").map(c => c.id).slice(1)) g.ok({ t: "move", seat: a, card: id, to: { z: "deck" } });   // one in the hand at most: the others are fetched
+      g.toPhase("main");
+      const on = c => S().modifiers.filter(m => m.src && m.src.card === c).map(m => m.key + ":" + AA4.modOn(S(), REAL, m)).join(",");
+      const play = () => { const c = S().players[a].zones.hand.find(id => S().cards[id].key === "A3-25 3693") || g.hand(a, "A3-25 3693"); const others = () => S().players[a].zones.hand.filter(id => id !== c && S().cards[id].key === "A3-25 3693").length, n0 = others(), p0 = AA4.controlledOf(S(), a).reduce((n, id) => n + S().chars[id].power.length, 0), h0 = S().players[a].zones.hand.length;
+        g.ok({ t: "declare", seat: a, kind: "set", card: c });
+        for (let k = 0; k < 14 && (S().stack.length || S().decisions.length || S().draft); k++) { if (S().decisions.length) g.choose(d => d.options.slice(0, Math.max(1, d.min || 0))); else if (S().draft) g.pay(a); else g.ok({ t: "pass", seat: AA4.priorityNow(S()) == null ? a : AA4.priorityNow(S()) }); }
+        return { c, fetched: others() - n0, paid: p0 - AA4.controlledOf(S(), a).reduce((n, id) => n + S().chars[id].power.length, 0), hand: S().players[a].zones.hand.length - h0 }; };
+      const w1 = play();
+      eq([w1.fetched, S().cards[w1.c].place.z, on(w1.c)], [1, "special", "dest:true,breakCondOff:false,skill:false,worldDeck:false"], "1st World: another “世界” comes to the hand when it is declared; ability 1 only");
+      eq([w1.paid, w1.hand], [2, 0], "its own cost is paid as usual (it was not in effect yet): hand −1 +1");
+      assert(!AA4.charStats(S(), REAL, wz).skills.infinity, "no Infinity with one World");
+      const w2 = play();
+      eq([on(w2.c), w2.hand, w2.fetched, w2.paid], ["dest:true,breakCondOff:true,skill:false,worldDeck:false", 2, 1, 2], "2nd World: ability 2 too; the 2 power cards paid for this WIZ-DOM card come back to the hand (−1 +1 +2)");
+      const w3 = play();
+      assert(/skill:true/.test(on(w3.c)) && AA4.charStats(S(), REAL, wz).skills.infinity === true, "3rd World: every WIZ-DOM character has Infinity");
+      g.toPhase("charge");
+      eq([w1.c, w2.c, w3.c].map(id => S().cards[id].place.z), ["special", "special", "special"], "the Worlds stay after the Main Phase");
+    });
+    test("Revise#449: 世界 ×4 — one WIZ-DOM card a turn is declared from the deck as if from the hand; a World can't be discarded and its effect stays", () => {
+      const fast = REAL.all().find(c => c.type === "Fast" && c.faction === "WIZ-DOM" && c.status === "auto" && c.cost === 0 && c.play && !c.play.target && !c.play.declIcon && Object.values(c.factor || {}).reduce((x, y) => x + y, 0) <= 2 && !c.play.playIf && !c.play.declCond);
+      assert(fast, "set-up: a plain WIZ-DOM Fast card");
+      const g = PG(["A3-25 3693", "A3-25 3693", fast.key]), S = g.S, { a, b } = g; giveFactor(g, a, "WIZ-DOM", 10);
+      const mine = k => Object.values(S().cards).filter(c => c.owner === a && c.key === k).map(c => c.id);
+      for (const id of mine("A3-25 3693").concat(mine(fast.key))) if (S().cards[id].place.z !== "hand") g.ok({ t: "move", seat: a, card: id, to: { z: "hand" } });   // out of the deck while power cards are dealt
+      for (const id of AA4.controlledOf(S(), a)) giveMax(g, id, 2);
+      for (const id of mine(fast.key).concat(mine("A3-25 3693").slice(1))) g.ok({ t: "move", seat: a, card: id, to: { z: "deck", pos: "bottom" } });
+      g.toPhase("main");
+      const run = () => { for (let k = 0; k < 16 && (S().stack.length || S().decisions.length || S().draft); k++) { if (S().decisions.length) g.choose(d => d.options.slice(0, Math.max(1, d.min || 0))); else if (S().draft) g.pay(a); else g.ok({ t: "pass", seat: AA4.priorityNow(S()) == null ? a : AA4.priorityNow(S()) }); } };
+      const worlds = [];
+      for (let n = 0; n < 4; n++) {
+        assert(!AA4.deckPlayOn(S(), REAL, a), `with ${n} Worlds the deck can't be used`);
+        const c = S().players[a].zones.hand.find(id => S().cards[id].key === "A3-25 3693") || g.hand(a, "A3-25 3693");
+        g.ok({ t: "declare", seat: a, kind: "set", card: c }); run(); worlds.push(c);
+      }
+      eq(worlds.map(id => S().cards[id].place.z), ["special", "special", "special", "special"], "four Worlds in effect");
+      assert(AA4.deckPlayOn(S(), REAL, a) && !AA4.deckPlayOn(S(), REAL, b), "the 4th ability is on for their owner only");
+      const inDeck = S().players[a].zones.deck.filter(id => S().cards[id].key === fast.key);
+      assert(inDeck.length === 2, "set-up: both copies of the Fast card are in the deck");
+      const cands = AA4.candidates(S(), REAL, S().players[a].cid, a, { maxX: 3 }).filter(x => x.t === "declare" && x.kind === "set" && S().cards[x.card].place.z === "deck");
+      assert(cands.length >= 1 && cands.every(x => REAL.card(S().cards[x.card].key).faction === "WIZ-DOM") && cands.some(x => S().cards[x.card].key === fast.key), "the table offers WIZ-DOM cards of the deck: " + JSON.stringify(cands.map(x => S().cards[x.card].key)));
+      const d0 = S().players[a].zones.deck.length;
+      g.ok({ t: "declare", seat: a, kind: "set", card: inDeck[0] }); run();
+      eq([S().cards[inDeck[0]].place.z !== "deck", S().players[a].zones.deck.length, S().players[a].deckPlayTurn === S().turn.number], [true, d0 - 1, true], "declared straight from the deck (never through the hand)");
+      assert(!AA4.deckPlayOn(S(), REAL, a), "once a turn: nothing more from the deck this turn");
+      g.no({ t: "declare", seat: a, kind: "set", card: inDeck[1] }, "Choose a card from your hand");
+      // nothing but the player's own hand moves a World out, and no effect ends its effect
+      const ctx = { S: S(), db: REAL, emit() {} }, m0 = S().modifiers.filter(m => m.src && m.src.card === worlds[0]).length;
+      AA4.moveCard(ctx, worlds[0], { z: "discard" }); AA4.moveCard(ctx, worlds[0], { z: "hand" });
+      for (const m of S().modifiers.filter(m => m.src && m.src.card === worlds[0])) AA4.endMod(ctx, m.id);
+      eq([S().cards[worlds[0]].place.z, S().modifiers.filter(m => m.src && m.src.card === worlds[0]).length], ["special", m0], "an effect that would discard or return a World does nothing; its effect stays");
+      eq(REAL.card("A3-25 3693").status, "auto", "世界 is fully automatic now");
+    });
+    test("Revise#449: 望刻“バベルの塔” (2763) — at the start of your Main Phase: a card of the deck to the hand (shown), shuffle, power up to Mental; with all six factions on the field: no factor, and its effect", () => {
+      const g = PG(["A3-20 2763", factionChars("Arayashiki", 1)[0], factionChars("Polestar Empire", 1)[0]]), S = g.S, { a, b } = g;
+      const host = g.fch(a, "WIZ-DOM"), card = g.on(a, host, "A3-20 2763", "perm");
+      const se = AA4.charStats(S(), REAL, host).se;
+      assert(se >= 6, "the Permanent gives +5 Mental: " + se);
+      const h0 = S().players[a].zones.hand.length;
+      g.toPhase("main");
+      let asked = 0;
+      for (let k = 0; k < 10 && (S().decisions.length || S().stack.length); k++) { if (S().decisions.length) { const d = S().decisions[0]; if (/Choose 1 from your Deck/.test(d.reason)) { asked++; assert(d.options.length === S().players[a].zones.deck.length, "any card of the deck may be chosen"); } g.choose(d => d.options.slice(0, Math.max(1, d.min || 0))); } else g.ok({ t: "pass", seat: AA4.priorityNow(S()) == null ? a : AA4.priorityNow(S()) }); }
+      eq(asked, 1, "the choice from the deck is asked once, at the start of the Main Phase");
+      assert(g.log.events().some(e => e.e === "revealed" && e.seat === a), "the chosen card is shown to the other player");
+      eq(S().chars[host].power.length, se, "power cards are set from the deck until its power equals its Mental (" + se + ")");
+      // all six factions on the field → no required factor, and the effect can be used
+      const i = (REAL.card("A3-20 2763").effects || []).findIndex(e => e.declCond && e.declCond.allFactions);
+      assert(i >= 0 && /condition/.test(AA4.planDeclaration(S(), REAL, a, { t: "declare", kind: "effect", ch: host, card, i }).reason || ""), "its effect is not available yet");
+      { const r1 = AA4.planDeclaration(S(), REAL, a, { t: "declare", kind: "set", card: g.hand(a, "A3-20 2763") }).reason || ""; assert(/Factor/.test(r1), "without all six factions on the field a second copy needs its 5 WIZ-DOM factor: " + r1); }
+      g.fch(b, "E.G.O."); g.fch(b, "Darklore"); g.fch(b, "Eraser"); g.ch(b, factionChars("Arayashiki", 1)[0]); g.ch(b, factionChars("Polestar Empire", 1)[0]);
+      assert(AA4.allFactionsOnField(S(), REAL), "set-up: a character of each faction is on the field");
+      const r2 = AA4.planDeclaration(S(), REAL, a, { t: "declare", kind: "set", card: g.hand(a, "A3-20 2763") }).reason || "";
+      assert(!/Factor/.test(r2), "with all six factions its required factor is lost: " + r2);
+      const pe = AA4.planDeclaration(S(), REAL, a, { t: "declare", kind: "effect", ch: host, card, i });
+      assert(!pe.reason, "…and the effect “1: a character gains Infinity until the end of the Main Phase” can be declared: " + pe.reason);
+      eq(REAL.card("A3-20 2763").status, "auto", "the card is automatic");
+    });
+    test("Revise#450: グラデュエーション works for every player; リリス's own cost is not returned; a token is not the named card it is made of", () => {
+      { const stu = "A3-01 0001", brNon = "A3-01 0012";   // a Student character; a Break card of other classes (スカラー / スキャナー)
+        const g = PG(["A3-09 1318", stu, brNon]), S = g.S, { a, b } = g; giveFactor(g, a, "E.G.O.", 2); giveFactor(g, b, "E.G.O.", 2);
+        const tS = g.ch(b, stu); for (const id of AA4.controlledOf(S(), a).concat(AA4.controlledOf(S(), b))) g.give(id, 1);
+        g.toPhase("main");
+        g.ok({ t: "declare", seat: a, kind: "set", card: g.hand(a, "A3-09 1318") }); g.pay(a); g.passAll();
+        for (let k = 0; k < 6 && S().decisions.length; k++) g.choose(d => d.options.slice(0, Math.max(1, d.min || 0)));
+        const brk = g.hand(b, brNon);
+        assert(AA4.breakTargets(S(), REAL, b, brk, false, REAL.card(brNon)).includes(tS), "the other player may also set a Break card of any class on a Student (the sentence has no “あなた”)");
+        const dest = AA4.costRules(S(), REAL, { kind: "set", seat: b, info: REAL.card(brNon), targetCh: tS }).map(x => x.to);
+        assert(dest.includes("hand"), "…and that Break card's cost returns to its owner's hand: " + JSON.stringify(dest));
+      }
+      { const host = REAL.all().find(c => c.type === "Character" && !c.name && c.se != null && c.faction === "WIZ-DOM" && (c.icons || []).some(i => ["悪魔", "クリーチャー"].includes(i))).key;
+        const g = PG(["A3-12 1786", host]), S = g.S, { a } = g; giveFactor(g, a, "WIZ-DOM", 2);
+        const t = g.ch(a, host); for (const id of AA4.controlledOf(S(), a)) g.give(id, 1);
+        g.toPhase("main");
+        const lil = g.hand(a, "A3-12 1786"), d0 = S().players[a].zones.discard.length, h0 = S().players[a].zones.hand.length;
+        g.ok({ t: "declare", seat: a, kind: "set", card: lil }); g.pay(a); if (S().draft) g.ok({ t: "target", seat: a, targets: [{ ch: t }] }); g.passAll();
+        assert(S().chars[t].stack.includes(lil), "Lilith is set");
+        eq([S().players[a].zones.discard.length - d0, S().players[a].zones.hand.length - h0], [2, -1], "her own cost (2) is in the Discard Pile: she was not on the field when it was paid");
+        assert(AA4.costRules(S(), REAL, { kind: "set", seat: a, info: REAL.card("A3-12 1786"), targetCh: t }).some(x => x.to === "hand"), "from now on the cost of Break cards returns to the hand");
+      }
+      { const rin = "A3-PR PR317";
+        const g = PG(["A3-25 3614", rin]), S = g.S, { a } = g; giveFactor(g, a, "E.G.O.", 3);
+        const h = g.fch(a, "E.G.O."), aoi = g.on(a, h, "A3-25 3614"); g.give(h, 2);
+        g.toPhase("main");
+        while (S().decisions.length) g.choose([]);   // no Search
+        const top = g.free(a, rin); g.ok({ t: "move", seat: a, card: top, to: { z: "deck" } });
+        eq(S().players[a].zones.deck.slice(-1)[0], top, "明音鈴 is the top card of the deck");
+        g.ok({ t: "declare", seat: a, kind: "effect", ch: h, card: aoi, i: REAL.card("A3-25 3614").effects.findIndex(e => e.cost === 2) }); g.pay(a); g.passAll();
+        const tok = Object.keys(S().chars).find(id => S().chars[id].stack.includes(top));
+        assert(tok && AA4.charStats(S(), REAL, tok).name === "ヒマワリ", "the top card of the deck (明音鈴) is on the field as a ヒマワリ token");
+        assert(!AA4.nameOnField(S(), REAL, REAL.card(rin).name, undefined, REAL.card(rin)), "the token does not count as “明音鈴” on the field: the real card can still be set");
+      }
+    });
+    test("Revise#450: バトルチェーンソー discards its battle opponent even when both strike at once; 四大天使降臨 gives +(X) to mental attackers; 新島 ひとみ's owner decides", () => {
+      { const iniK = "A3-21 2934", big = "A3-EXPR EXPR069";
+        const g = PG(["A3-20 2870", iniK, big]), S = g.S, { a, b } = g;
+        const me = g.fch(a, "E.G.O."); g.on(a, me, iniK); g.on(a, me, "A3-20 2870", "perm"); g.give(me, 3);
+        const foe = g.fch(b, "E.G.O."); g.on(b, foe, big); g.give(foe, 3);
+        g.toPhase("main");
+        eq([me, foe].map(id => { const s = AA4.charStats(S(), REAL, id); return [s.at, s.de, !!s.skills.initiative]; }), [[5, 4, true], [5, 6, true]], "set-up: both have Initiative; the chainsaw character (5/4) can't defeat the other (5/6) by damage");
+        g.ok({ t: "declare", seat: a, kind: "attack", ch: me, target: { seat: b } }); g.pay(a); g.ok({ t: "declare", seat: b, kind: "guard", ch: foe }); g.pay(b);
+        for (let q = 0; q < 18 && (S().stack.length || S().battle || S().decisions.length); q++) { if (S().decisions.length) g.choose(d => d.options.slice(0, Math.max(1, d.min || 0))); else { const s = AA4.priorityNow(S()); if (s == null) break; g.ok({ t: "pass", seat: s }); } }
+        assert(!S().chars[me], "both strike at once: the chainsaw character is defeated by 5 damage");
+        assert(!S().chars[foe] && g.log.events().some(e => e.e === "defeated" && e.ch === foe && /Battle Chainsaw/.test(e.why || "")), "…and its battle opponent is still discarded, because it dealt battle damage");
+      }
+      { const men = REAL.all().find(c => c.type === "Character" && !c.name && c.se != null && c.faction === "Eraser" && c.atMental).key;
+        const g = PG(["A3-07 1206", men]), S = g.S, { a } = g; giveFactor(g, a, "Eraser", 4);
+        const m = g.ch(a, men), n = AA4.controlledOf(S(), a).find(id => id !== m && !AA4.charStats(S(), REAL, id).atMental); const pay = AA4.controlledOf(S(), a).filter(id => id !== m && id !== n).slice(0, 2); for (const id of pay) g.give(id, 1);
+        g.toPhase("main");
+        const before = [m, n].map(id => AA4.atkText(AA4.charStats(S(), REAL, id)));
+        g.ok({ t: "declare", seat: a, kind: "set", card: g.hand(a, "A3-07 1206"), x: 2 }); g.ok({ t: "pay", seat: a, cards: pay.map(id => S().chars[id].power[0]) });
+        for (let q = 0; q < 10 && (S().stack.length || S().decisions.length); q++) { if (S().decisions.length) g.choose(d => [d.options.includes("Eraser") ? "Eraser" : d.options[0]]); else g.ok({ t: "pass", seat: AA4.priorityNow(S()) }); }
+        const sm = AA4.charStats(S(), REAL, m), sn = AA4.charStats(S(), REAL, n), after = [sm, sn].map(s => AA4.atkText(s));
+        assert(sm.atMental && !/\d \(/.test(after[0]) && /^\(\d+\)$/.test(after[0]) && +after[0].replace(/\D/g, "") === +before[0].replace(/\D/g, "") + 2, "a mental-Attack character gets +(2): " + before[0] + " → " + after[0] + " (it used to show a normal 2 beside it)");
+        eq(+after[1] - +before[1], 2, "a normal-Attack character gets +2: " + before[1] + " → " + after[1]);
+      }
+      { const g = PG(["A3-19 2520"]), S = g.S, { a, b } = g;
+        const h = g.fch(a, "E.G.O."); g.on(a, h, "A3-19 2520"); g.give(h, 2);
+        const foe = g.fch(b, "Darklore");
+        g.toPhase("main");
+        const ctx = { S: S(), db: REAL, events: [] }; ctx.emit = e => ctx.events.push(e);
+        AA4.defeat(ctx, foe, { why: "test" });
+        const d = S().decisions[0];
+        assert(d && d.seat === a && /keep it\?/.test(d.reason) && d.labels.some(l => /Niijima Hitomi/.test(l)), "the other player's 0-power character would leave: the owner of 新島 ひとみ is asked, not the owner of that character: " + JSON.stringify(d && [d.seat, d.reason, d.labels]));
+        g.choose(["let"]);
+        assert(!S().chars[foe] && S().chars[h].power.length === 2, "“Let it go”: it leaves, and no power card was paid");
+      }
+    });
+    test("Revise#450: ヴィーナスエクスプレス, メアリ・スチュアート and 王賜剣一型 are built", () => {
+      eq([REAL.card("A4-04 0677").status, REAL.card("A4-EX02 EX918").status, REAL.card("A4-EX02 EX891").status], ["partial", "auto", "auto"], "rule status");
+      { // ヴィーナスエクスプレス X=2: exactly two characters attack one player together at no cost, and share their skills
+        const g = PG(["A4-04 0677", "A3-21 2934"]), S = g.S, { a, b } = g; giveFactor(g, a, "WIZ-DOM", 3);
+        const card = g.hand(a, "A4-04 0677"), c1 = g.fch(a, "WIZ-DOM"), c2 = g.fch(a, "WIZ-DOM"); g.on(a, c1, "A3-21 2934"); const payer = g.fch(a, "WIZ-DOM"); g.give(payer, 2);
+        g.toPhase("main"); while (S().decisions.length) g.choose([]);
+        g.ok({ t: "declare", seat: a, kind: "set", card, x: 2 }); g.ok({ t: "pay", seat: a, cards: S().chars[payer].power.slice(0, 2) });
+        const top = id => S().chars[id].stack[S().chars[id].stack.length - 1]; let asked = null;
+        for (let q = 0; q < 14 && !S().battle; q++) { if (S().decisions.length) { asked = S().decisions[0]; g.choose(d => d.options.filter(o => [c1, c2].some(id => S().chars[id].stack.includes(o) || o === id))); } else { const s = AA4.priorityNow(S()); if (s == null) break; g.ok({ t: "pass", seat: s }); } }
+        eq([asked && asked.min, asked && asked.max], [2, 2], "exactly X characters are chosen");
+        const bt = S().battle; assert(bt && bt.target.seat === b && [bt.attacker].concat(bt.joined.att || [], (bt.raid || [])).length >= 1 && g.log.events().some(e => e.e === "raidDeclared"), "they attack the other player together");
+        eq(S().chars[payer].power.length, 0, "only the card's cost (X = 2) was paid: the attack itself is free");
+        eq([c1, c2].map(id => !!AA4.charStats(S(), REAL, id).skills.initiative), [true, true], "the one without Initiative has it too: they share their skills");
+      }
+      { // メアリ・スチュアート set on “メアリ・スチュアート” while “点蔵・クロスユナイト” is controlled: any card from the deck, then one more turn
+        const g = PG(["A4-EX02 EX918", "A4-EX02 EX825", "A4-EX02 EX799"]), S = g.S, { a } = g; giveFactor(g, a, "WIZ-DOM", 4);
+        const m = g.fch(a, "WIZ-DOM"); g.on(a, m, "A4-EX02 EX825"); const tz = g.fch(a, "E.G.O."); g.on(a, tz, "A4-EX02 EX799"); for (const id of AA4.controlledOf(S(), a)) g.give(id, 1);
+        g.toPhase("main"); while (S().decisions.length) g.choose([]);
+        const brk = g.hand(a, "A4-EX02 EX918"), h0 = S().players[a].zones.hand.length;
+        g.ok({ t: "declare", seat: a, kind: "set", card: brk }); g.pay(a); if (S().draft) g.ok({ t: "target", seat: a, targets: [{ ch: m }] });
+        for (let q = 0; q < 12 && (S().stack.length || S().decisions.length); q++) { if (S().decisions.length) g.choose(d => d.options.slice(0, 1)); else g.ok({ t: "pass", seat: AA4.priorityNow(S()) }); }
+        assert(S().chars[m].stack.includes(brk), "the Break card is set on “メアリ・スチュアート”");
+        eq(S().players[a].zones.hand.length - h0, 0, "one card went out (the Break card) and one came in from the deck");
+        assert(S().modifiers.some(x => x.key === "extraTurn" && AA4.modAppliesToSeat(S(), x, a)), "an extra turn is waiting after this one");
+        assert(!AA4.checkCond(Object.assign({}, S(), { turn: Object.assign({}, S().turn, { isExtra: true }) }), REAL, { normalTurn: true }, { seat: a }), "…but not when the turn is already an extra one");
+      }
+      for (const withTenzo of [false, true]) {   // 王賜剣一型: 5 or more 英国 characters, cost only from a “メアリ・スチュアート” holding 神格武装“王賜剣一型”
+        const uk = [], seen = new Set(["メアリ・スチュアート", "点蔵・クロスユナイト"]);
+        for (const c of REAL.all()) if (c.type === "Break" && (c.tags || []).includes("英国") && c.name && !seen.has(c.name)) { seen.add(c.name); uk.push(c.key); if (uk.length === 4) break; }
+        const g = PG(["A4-EX02 EX891", "A4-EX02 EX825", "A4-EX02 EX873", "A4-EX02 EX799"].concat(uk)), S = g.S, { a, b } = g; giveFactor(g, a, "WIZ-DOM", 5);
+        const card = g.hand(a, "A4-EX02 EX891"), m = g.fch(a, "WIZ-DOM"); g.on(a, m, "A4-EX02 EX825"); g.free(a, uk[3]); g.free(a, "A4-EX02 EX873"); g.give(m, 5);
+        const others = uk.slice(0, 3).map(k => { const h = g.fch(a, "E.G.O."); g.on(a, h, k); return h; }); g.give(others[0], 5);
+        if (withTenzo) g.on(a, g.fch(a, "E.G.O."), "A4-EX02 EX799");
+        g.toPhase("main"); while (S().decisions.length) g.choose([]);
+        const decl = () => g.log.push({ t: "declare", by: "P" + a, seat: a, kind: "set", card });
+        eq(decl().reason, "Its condition is not met (see the card text)", "4 英国 characters: it can't be declared");
+        g.on(a, g.fch(a, "E.G.O."), uk[3]);
+        assert(!decl().ok, "5 英国 characters, but no “メアリ・スチュアート” with 王賜剣一型: nobody may pay, so it still can't be declared");
+        g.on(a, m, "A4-EX02 EX873", "perm");
+        assert(decl().ok, "with 神格武装“王賜剣一型” set on “メアリ・スチュアート” it is declared");
+        assert(!g.log.push({ t: "pay", by: "P" + a, seat: a, cards: S().chars[others[0]].power.slice(0, 5) }).ok, "another character can't pay for it");
+        g.ok({ t: "pay", seat: a, cards: S().chars[m].power.slice(0, 5) }); g.ok({ t: "target", seat: a, targets: [{ seat: b }] }); g.passAll();
+        eq(g.log.events().filter(e => e.e === "playerDamage" && e.seat === b).map(e => e.normal), [withTenzo ? 50 : 20], withTenzo ? "50 damage with “点蔵・クロスユナイト”" : "20 damage");
+      }
+    });
+    test("Revise#452: エクリプス with several characters over their Mental — each one is asked once and loses only the excess", () => {
+      const g = PG(["A3-01 0027"]), S = g.S, { a, b } = g; giveFactor(g, a, "E.G.O.", 3);
+      const ecl = g.hand(a, "A3-01 0027"), payer = g.fch(a, "E.G.O."); g.give(payer, 1);
+      const foes = [g.fch(b, "E.G.O."), g.fch(b, "E.G.O."), g.fch(b, "E.G.O.")];
+      g.toPhase("main"); while (S().decisions.length) g.choose([]);
+      const m0 = foes.map(id => AA4.charStats(S(), REAL, id).se); foes.forEach((id, i) => g.give(id, m0[i] - S().chars[id].power.length));   // every one holds exactly as many power cards as its Mental
+      eq(foes.map(id => S().chars[id].power.length), m0, "set-up: power = Mental on three characters of the other player");
+      g.ok({ t: "declare", seat: a, kind: "set", card: ecl, x: 1 }); g.ok({ t: "pay", seat: a, cards: S().chars[payer].power.slice(0, 1) }); g.passAll();
+      let asked = 0;
+      for (let q = 0; q < 12 && S().decisions.length; q++) { const d = S().decisions[0]; assert(d.ref && d.ref.overMental, "only over-Mental questions: " + d.reason); asked++; g.choose(dd => dd.options.slice(0, dd.min)); }
+      eq(asked, 3, "three characters, three questions (it used to ask again after every answer: 6 in all)");
+      eq(foes.map(id => S().chars[id] ? S().chars[id].power.length : "gone"), m0.map(n => n - 1), "each lost exactly one power card: power = Mental − 1");
     });
     test("Revise#312: split damage, one point at a time", () => {
       eq(["A4-05 0877", "A4-05 0804", "A4-02 0344", "A4-02 0273", "A4-EP EP606"].map(k => REAL.card(k).status), Array(5).fill("auto"), "batch statuses");
@@ -3905,13 +4349,13 @@ if (fs.existsSync(DATA_JS)) {
       const keep = AA4.HOLD_DEFAULT; AA4.HOLD_DEFAULT = REAL_HOLD_DEFAULT;
       try {
         const g = m2Game([]), S = g.S, { a } = g;
-        eq(AA4.HOLD_TYPES.map(([t]) => AA4.holdOn(S(), a, t)), [false, true, true, true, true, false, true], "a new game starts with the default (Fast and Effect separate, Revise#207)");
+        eq(AA4.HOLD_TYPES.map(([t]) => AA4.holdOn(S(), a, t)), [false, true, true, true, true, false, false], "a new game starts with the default (Fast and Effect separate, Revise#207; Undo OFF, Revise#434)");
         g.ok({ t: "hold", seat: a, type: "every", on: false });
         eq(AA4.HOLD_TYPES.map(([t]) => AA4.holdOn(S(), a, t)), [false, false, false, false, false, false, false], "All OFF: Undo too");
         g.ok({ t: "hold", seat: a, type: "every", on: true });
         eq(AA4.HOLD_TYPES.map(([t]) => AA4.holdOn(S(), a, t)), [true, true, true, true, true, true, true], "All ON: Undo too");
         g.ok({ t: "hold", seat: a, type: "default" });
-        eq(AA4.HOLD_TYPES.map(([t]) => AA4.holdOn(S(), a, t)), [false, true, true, true, true, false, true], "Default");
+        eq(AA4.HOLD_TYPES.map(([t]) => AA4.holdOn(S(), a, t)), [false, true, true, true, true, false, false], "Default");
       } finally { AA4.HOLD_DEFAULT = keep; }
     });
     test("Revise#203: designated character (2nd part), name-level duel, Permanent swap, factor / cost free when, 1+X damage, battle-kill watcher", () => {
@@ -5021,7 +5465,7 @@ if (fs.existsSync(DATA_JS)) {
       for (let i = 0; i < 6; i++) { const id = deck[deck.length - 1]; AA4.moveCard(ctx(), id, { z: "char", ch: ring, role: "perm" }); S().cards[id].permToken = { name: "コントラクトリング", stats: { se: 1, at: 1, de: 1 }, skills: [{ id: "permanent", x: 1 }] }; }
       AA4.touch(S());
       const st = AA4.charStats(S(), REAL, ring);
-      eq(st.skills.bind, 0, "6 rings: Bind 0");
+      eq([st.skillList.bind.includes(0), AA4.keepOptions(S(), REAL, ring, {}).some(o => o.k === "bind" && o.n === 0)], [true, true], "6 rings: Bind 0 — one more Bind of its own, a way to stay for nothing (Revise#429)");
       assert(st.at >= 6, "each ring +1 Attack");
       // 3650: the opponents' loss threshold goes down
       const lim0 = AA4.LOSE_DAMAGE;

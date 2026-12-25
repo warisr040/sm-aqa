@@ -123,9 +123,60 @@ function stepGroups(step) {
 
 /** Every printing that matches gets its own tile (Pack, Revise#220 — reprints used to collapse into one tile per name).
     printings: how many printings of that name match. */
+/* ---------- compact filter (Pack, Revise#441): Faction · Factor · Cost · Icon, on every card list of the wizard ----------
+   Revise#446 (Pack: "use faction and icon the same as search from card list"): Faction is the Card List's chip panel
+   (rulebook mark, pastel colour, card count) and Icon is its class-icon panel (pictures, groups, several icons at once,
+   "Multi-icon in one character" / "Any checked icon"). Factor and Cost stay as small lists. */
+const TPL_FLT = [["fa", "Factor"], ["co", "Cost"]];
+const tplFltBlank = () => ({ f: "", fa: "", co: "", ks: [], km: "all" });
+const tplFltOn = () => !!(tpl && tpl.flt && (tpl.flt.f || tpl.flt.fa || tpl.flt.co || (tpl.flt.ks || []).length));
+const tplNumOk = (have, want) => (want === "5+" ? (numOf(have) || 0) >= 5 : want === "X" ? /x/i.test(String(have || "")) : String(have == null ? "" : have) === want);
+/** A card passes when it fits every chosen filter — a card already in the deck always shows (its copies count for the step). */
+function tplPass(c) {
+  const F = tpl && tpl.flt;
+  if (!F || !tplFltOn() || keyCount(c.k) > 0) return true;
+  const ks = F.ks || [];
+  return (!F.f || c.f === F.f) && (!F.fa || tplNumOk(c.st.fa, F.fa)) && (!F.co || tplNumOk(c.st.co, F.co))
+    && (!ks.length || (F.km === "any" ? ks.some(t => c.cls.includes(t)) : ks.every(t => c.cls.includes(t))));
+}
+/** The step's cards with one part of the filter left out — for the counts in that part's panel (as the Card List counts). */
+function tplPool(without) {
+  const keep = tpl.flt; tpl.flt = Object.assign({}, keep, without);
+  let list = []; try { list = stepList(curStep()).map(x => x.c); } catch (e) { list = []; }
+  tpl.flt = keep; return list;
+}
+function tplFilterHTML() {
+  const F = tpl.flt, ks = F.ks || [], open = tpl.fopen || "";
+  const opts = { fa: ["1", "2", "3", "4", "5+"], co: ["0", "1", "2", "3", "4", "5+", "X"] };
+  const fm = FACTION_META[F.f];
+  const fBtn = `<button type="button" class="chipbtn tpl-fbtn${F.f ? " on" : ""}${fm ? " tinted" : ""}" data-tfopen="f" aria-expanded="${open === "f"}" aria-label="Faction"${fm ? ` style="--fbg:${fm.bg}"` : ""}><span class="lbl">${F.f ? factionIconHTML(F.f, 20) + esc(F.f) : "All factions"}</span><span aria-hidden="true">▾</span></button>`;
+  const kBtn = `<button type="button" class="chipbtn tpl-fbtn${ks.length ? " on" : ""}" data-tfopen="k" aria-expanded="${open === "k"}" aria-label="Class icon"><span class="lbl">${!ks.length ? "All class icons" : ks.length === 1 ? classIconHTML(ks[0]) + esc(classLabel(ks[0])) : `${ks.length} class icons · ${F.km === "all" ? "has all" : "has any"}`}</span><span aria-hidden="true">▾</span></button>`;
+  const sels = TPL_FLT.map(([k, l]) => `<label class="tpl-fl${F[k] ? " on" : ""}"><span>${l}</span><select data-tflt="${k}" aria-label="${l}"><option value="">Any</option>${opts[k].map(v => `<option value="${esc(v)}"${F[k] === v ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`).join("");
+  let panel = "";
+  if (open === "f") {
+    const pool = tplPool({ f: "" }), n = f => pool.filter(c => c.f === f).length;
+    const chip = (v, inner, cnt, style) => `<button type="button" class="fchip${F.f === v ? " on" : ""}" data-tff="${esc(v)}"${style ? ` style="${style}"` : ""}${cnt === 0 && F.f !== v ? " disabled" : ""}>${inner}<span class="kn">${cnt.toLocaleString()}</span></button>`;
+    panel = `<div class="kpanel tpl-fpanel" id="tplFPanel"><div class="fgrid">${chip("", `<span class="fname">All factions</span>`, pool.length)}${FACTS.map(f => chip(f, `${factionIconHTML(f, 30)}<span class="fname">${esc(f)}</span>`, n(f), FACTION_META[f] ? `--fbg:${FACTION_META[f].bg}` : "")).join("")}</div></div>`;
+  } else if (open === "k") {
+    const pool = tplPool({ ks: [] }), all = F.km !== "any";
+    // as in the Card List: in "Multi-icon" mode a count means "the cards you would get if you also tick this"
+    const base = all ? pool.filter(c => ks.every(t => c.cls.includes(t))) : pool, cnt = {};
+    for (const c of base) for (const t of new Set(c.cls)) cnt[t] = (cnt[t] || 0) + 1;
+    const shown = CLASS_LIST.filter(t => cnt[t] || ks.includes(t));
+    const grid = CLASS_GROUPS.map(([g, title]) => { const items = shown.filter(t => classGroup(t) === g);
+      return items.length ? `<h4 class="kgroup">${title}</h4>` + items.map(t => `<label${ks.includes(t) ? ' class="on"' : ""}><input type="checkbox" data-tfk="1" value="${esc(t)}"${ks.includes(t) ? " checked" : ""}>${classIconHTML(t)}<span>${esc(CLASS_EN[t.replace("♂", "")])}</span><span class="kn">${(cnt[t] || 0).toLocaleString()}</span></label>`).join("") : ""; }).join("") || `<p class="note">No class icons match the other filters.</p>`;
+    panel = `<div class="kpanel tpl-fpanel" id="tplKPanel"><div class="khead"><div class="seg" role="group" aria-label="Class icon match mode">
+        <button type="button" data-tfkm="all" aria-pressed="${all}" title="Characters that have every checked icon">Multi-icon in one character</button>
+        <button type="button" data-tfkm="any" aria-pressed="${!all}" title="Characters that have at least one checked icon">Any checked icon</button></div>
+      <button type="button" class="linkbtn" data-tfkclear="1">Clear icons</button><button type="button" class="linkbtn" data-tfopen="" style="margin-left:auto">Done</button></div>
+      <div class="kgrid">${grid}</div></div>`;
+  }
+  return `<div class="tpl-flt" role="group" aria-label="Filter the cards of this step">${fBtn}${sels}${kBtn}${tplFltOn() ? `<button type="button" class="btn sm tpl-flx" data-tfltclear="1" title="Clear the filter">✕ Clear</button>` : ""}</div>${panel}`;
+}
 function collapse(cards, groupOf) {
   const out = [], per = new Map();
   for (const c of cards) {
+    if (!tplPass(c)) continue;
     const g = groupOf ? groupOf(c) : 0;
     if (g < 0) continue;
     out.push({ c, g });
@@ -244,7 +295,7 @@ function putBasic(bi, i) {
 
 function startTemplate(id) {
   if ($("tplFresh") && $("tplFresh").checked) { deck = emptyDeck(); deckChanged(); }
-  tpl = { id, step: 0, icon: "", icon2: "", main: "", sub: "", open: "icon", q: {}, sf: {}, more: {}, closed: {} };
+  tpl = { id, step: 0, icon: "", icon2: "", main: "", sub: "", open: "icon", q: {}, sf: {}, more: {}, closed: {}, flt: tplFltBlank(), fopen: "" };
   if (id === "full") deck.name = "Template #2 · Full Deck";
   deckChanged();
   renderTemplate();
@@ -252,12 +303,16 @@ function startTemplate(id) {
 
 function meterHTML() {
   const step = curStep(), chars = deckCharacters(), non = deckNonCharacters();
-  const bar = (label, n, target, txt, ok) => `<div class="tpl-meter${ok ? " ok" : ""}"><span>${label} <b>${n}</b> ${txt}</span><i style="--p:${Math.min(100, (n / target) * 100)}%"></i><span>Deck ${deckTotal()} / ${LIMITS.deck}</span></div>`;
-  const nonBar = bar("Non-characters", non, NONCHAR.max, `/ ${NONCHAR.min}–${NONCHAR.max}`, non >= NONCHAR.min && non <= NONCHAR.max);
-  const charBar = bar("Characters", chars, CHARACTER_TARGET, `/ ${CHARACTER_TARGET}`, chars >= CHARACTER_TARGET);
-  if (tpl.id !== "full") return charBar;
-  return step.kind === "chars" || step.kind === "textchars" ? charBar : step.kind === "done" ? nonBar + charBar : nonBar;
+  // Pack (Revise#445): the bar is the deck against 60 — yellow below 60, green at exactly 60, red above 60
+  const t = deckTotal(), state = deckBarState(t);
+  const cnt = (label, n, txt, ok, over) => `<span class="tpl-mc${over ? " over" : ok ? " ok" : ""}">${label} <b>${n}</b> ${txt}</span>`;
+  const nonC = cnt("Non-characters", non, `/ ${NONCHAR.min}–${NONCHAR.max}`, non >= NONCHAR.min && non <= NONCHAR.max, non > NONCHAR.max);
+  const charC = cnt("Characters", chars, `/ ${CHARACTER_TARGET}`, chars >= CHARACTER_TARGET, false);
+  const left = tpl.id !== "full" ? charC : step.kind === "chars" || step.kind === "textchars" ? charC : step.kind === "done" ? nonC + charC : nonC;
+  return `<div class="tpl-meter ${state}"><span class="tpl-mcs">${left}</span><i role="img" aria-label="Deck ${t} of ${LIMITS.deck} cards: ${state === "full" ? "full" : state === "over" ? (t - LIMITS.deck) + " over" : (LIMITS.deck - t) + " to go"}" style="--p:${Math.min(100, (t / LIMITS.deck) * 100)}%"></i><span class="tpl-md">Deck <b>${t}</b> / ${LIMITS.deck}</span></div>`;
 }
+/** The deck against 60 cards: "under" (yellow) · "full" (green, exactly 60) · "over" (red). */
+function deckBarState(t) { return t === LIMITS.deck ? "full" : t > LIMITS.deck ? "over" : "under"; }
 
 function renderTemplate() {
   const T = curT(), step = curStep();
@@ -265,9 +320,12 @@ function renderTemplate() {
   // the card counts stay pinned under the dialog title while the card lists scroll
   const list = ["chars", "break", "textchars", "search"].includes(step.kind) ? stepList(step) : null;
   const here = list ? (step.kind === "search" ? deck.cols[step.type].reduce((n, e) => n + e.n, 0) : stepCopies(list)) : 0;
-  const stepCount = list ? `<span class="tpl-here${step.limit && here >= step.limit ? " full" : ""}">This step <b>${here}</b>${step.limit ? ` / ${step.min ? step.min + "–" : ""}${step.limit}` : ""} cards</span>` : "";
-  const head = `<ol class="tpl-steps">${T.steps.map((s, i) => `<li class="${i === tpl.step ? "now" : i < tpl.step ? "done" : ""}">${esc(s.short)}</li>`).join("")}</ol>` +
-    `<div class="tpl-sticky">${meterHTML()}${stepCount}</div>`;
+  const stepCount = list ? `<span class="tpl-here${step.limit && here > step.limit ? " over" : step.limit && here >= step.limit ? " full" : ""}">This step <b>${here}</b>${step.limit ? ` / ${step.min ? step.min + "–" : ""}${step.limit}` : ""} cards</span>` : "";
+  // every step is a button (Pack, Revise#443): click to go straight there; the steps after Setup wait until Setup is complete
+  const setupOk = !!(tpl.icon && tpl.icon2 && tpl.main && tpl.sub && tpl.main !== tpl.sub), setupAt = T.steps.findIndex(s => s.kind === "setup");
+  const stepBtn = (s, i) => { const now = i === tpl.step, locked = !setupOk && setupAt >= 0 && i > setupAt;
+    return `<li><button type="button" class="tpl-sb${now ? " now" : i < tpl.step ? " done" : ""}" data-tgo="${i}"${now ? ' aria-current="step"' : ""}${locked ? " disabled" : ""} title="${now ? "You are on this step" : locked ? "Finish Setup first" : "Go to step " + (i + 1) + ": " + esc(s.title)}">${esc(s.short)}</button></li>`; };
+  const head = `<div class="tpl-sticky"><ol class="tpl-steps" aria-label="Steps of this template — click one to go there">${T.steps.map(stepBtn).join("")}</ol>${meterHTML()}${stepCount}${list ? tplFilterHTML() : ""}</div>`;
   const body = step.kind === "setup" ? setupHTML() : step.kind === "chars" ? pickHTML(step) : step.kind === "textchars" ? textHTML(step) : step.kind === "break" ? breakHTML(step)
     : step.kind === "search" ? searchHTML(step) : doneHTML();
   const canNext = step.kind !== "setup" || (tpl.icon && tpl.icon2 && tpl.main && tpl.sub && tpl.main !== tpl.sub);
@@ -278,6 +336,8 @@ function renderTemplate() {
         : `<button type="button" class="btn primary" data-tnav="finish">Finish</button>`}
     </div>`;
   $("mbody").innerHTML = head + body + nav;
+  const sl = document.querySelector("#mbody .tpl-steps"), sn = sl && sl.querySelector(".tpl-sb.now");   // narrow screens: one scrolling row, the current step in view
+  if (sn && sl.scrollWidth > sl.clientWidth) sl.scrollLeft = sn.offsetLeft - sl.offsetLeft - (sl.clientWidth - sn.offsetWidth) / 2;
   const mh = document.querySelector("#modal .mhead");
   if (mh) $("modal").style.setProperty("--mhh", mh.offsetHeight + "px");
 }
@@ -404,7 +464,7 @@ function pickHTML(step) {
   const faction = step.faction === "main" ? tpl.main : tpl.sub === ANY ? `Any (not ${tpl.main})` : tpl.sub;
   const full = step.limit && copies >= step.limit;
   const info = `<div class="tpl-info">${classIconHTML(tpl.icon)}${realIcon2() ? classIconHTML(tpl.icon2) : ""}<span>${esc(iconsLabel())}</span>${step.faction === "sub" && tpl.sub === ANY ? `<span>${esc(faction)}</span>` : factionBadge(faction)}<span>${esc(step.skill)} +X</span>
-      <span class="tpl-count${full ? " full" : ""}">${step.limit ? `${copies} / ${step.limit} cards` : `${copies} cards`}</span></div>
+      <span class="tpl-count${step.limit && copies > step.limit ? " over" : full ? " full" : ""}">${step.limit ? `${copies} / ${step.limit} cards` : `${copies} cards`}</span></div>
     <p class="note">${esc(step.help)}</p>`;
   return info + sectionsHTML(step.short, groups.map((G, i) => {
     const items = pickedFirst(list.filter(x => x.g === i));
@@ -483,26 +543,23 @@ function doneHTML() {
   const nonLine = tpl.id === "full" ? `<p>Non-characters: <b>${non}</b> ${non >= NONCHAR.min && non <= NONCHAR.max ? "✓ within 28–32" : `(target ${NONCHAR.min}–${NONCHAR.max})`}</p>` : "";
   const nameBox = `<label class="tpl-name"><span>Deck name <em>(needed)</em></span><input type="text" id="tplName" maxlength="60" required value="${esc(tpl.name)}" placeholder="Name your deck" autocomplete="off"></label>
     <p class="note">Suggested: the name-level card with the most copies in the deck${defaultDeckName() ? ` (“${esc(defaultDeckName())}”)` : " — the deck has none, so the template name is used"}.</p>`;
-  return `<div class="tpl-done">${nameBox}<b>${t} / ${LIMITS.deck} cards</b>
+  return `<div class="tpl-done">${nameBox}<b class="tpl-dt ${deckBarState(t)}">${t} / ${LIMITS.deck} cards</b>
     <div class="catsum">${per}</div>
     ${nonLine}<p>Characters: <b>${n}</b> / ${CHARACTER_TARGET}${n >= CHARACTER_TARGET ? " ✓" : ""}</p>
-    <p>${t > LIMITS.deck ? `${t - LIMITS.deck} over the official 60 — the Deck Builder doesn't limit cards.` : t >= LIMITS.min ? "The deck has a legal size (50–60)." : `${LIMITS.min - t} more cards to reach 50. You can go back, or add cards from Select cards.`}</p>
-    <p class="note">${tpl.id === "full" ? "A deck holds at most 60 cards: with 32 non-characters there is room for 28 characters. " : "The rest of the deck (Break, Fast, Project and Permanent cards) is yours to build. "}The deck is saved as you go.</p></div>`;
+    <p>${t > LIMITS.deck ? `${t - LIMITS.deck} over the official 60 — the Deck Builder doesn't limit cards.` : t === LIMITS.deck ? "The deck is full: 60 cards." : t >= LIMITS.min ? `${LIMITS.deck - t} under 60 (a deck is legal from 50).` : `${LIMITS.min - t} more cards to reach 50. You can go back, or add cards from Select cards.`}</p>
+    <p class="note">${tpl.id === "full" ? "The official deck is 60 cards: with 32 non-characters that leaves 28 characters. Nothing stops you from adding more. " : "The rest of the deck (Break, Fast, Project and Permanent cards) is yours to build. "}The deck is saved as you go.</p></div>`;
 }
 
 /* ---------- events ---------- */
-/** Change copies from the template; enforces the step's card target and Template #2's 32 non-characters. */
+/** Change copies from the template. Nothing is enforced (Revise#445). */
 function tplSetCopies(k, want) {
   const step = curStep(), c = card(k), have = keyCount(c.k);
-  if (want > have && step.limit) {
-    const room = step.limit - stepCopies(stepList(step));
-    if (room <= 0) { toast(`This step is full: ${step.limit} cards`); return; }
-    if (want - have > room) { want = have + room; toast(`Added ${room} — this step takes ${step.limit} cards`); }
-  }
-  if (want > have && tpl.id === "full" && c.t !== "Character") {
-    const room = NONCHAR.max - deckNonCharacters();
-    if (room <= 0) { toast(`Non-character cards are full: ${NONCHAR.max}`); return; }
-    if (want - have > room) { want = have + room; toast(`Added ${room} — up to ${NONCHAR.max} non-character cards`); }
+  // Pack (Revise#445): nothing stops a card from being added — the step's target, the 28–32 non-characters and the 60 cards
+  // are guides (the counts and the deck bar change colour); a message says once when a guide is passed
+  if (want > have) {
+    const stepNow = step.limit ? stepCopies(stepList(step)) : 0, add = want - have;
+    if (step.limit && stepNow < step.limit + 1 && stepNow + add > step.limit) toast(`Over this step's guide of ${step.limit} cards — you can keep adding`);
+    else if (deckTotal() <= LIMITS.deck && deckTotal() + add > LIMITS.deck) toast(`Over ${LIMITS.deck} cards — the deck bar turns red; you can keep adding`);
   }
   setCopies(c.k, want);
   renderTemplate();
@@ -533,7 +590,21 @@ function bindTemplateEvents() {
         deckChanged();
       }
       tpl.step += nav.dataset.tnav === "back" ? -1 : 1;
+      tpl.fopen = "";
       renderTemplate(); $("modal").scrollTop = 0;
+      return;
+    }
+    const go = e.target.closest("[data-tgo]");
+    if (go && !go.disabled) {
+      const to = +go.dataset.tgo;
+      if (to === tpl.step || !curT().steps[to]) return;
+      if (curStep().kind === "setup" && to > tpl.step) {   // leaving Setup forward names the deck, as Next does
+        deck.name = `Template ${curT().tag} · ${iconsLabel()} · ${tpl.main} / ${factorLabel(tpl.sub)}`;
+        deckChanged();
+      }
+      tpl.step = to; tpl.fopen = "";
+      renderTemplate(); $("modal").scrollTop = 0;
+      const nowBtn = document.querySelector("#mbody .tpl-sb.now"); if (nowBtn) nowBtn.focus({ preventScroll: true });
       return;
     }
     const op = e.target.closest("[data-topen]");
@@ -564,6 +635,37 @@ function bindTemplateEvents() {
     if (four && !four.disabled) { tplKeepScroll(() => tplSetCopies(four.dataset.tfour, LIMITS.copies)); return; }
     const cnt = e.target.closest("[data-tcount]");
     if (cnt && !cnt.disabled) { const c = card(cnt.dataset.k); tplKeepScroll(() => tplSetCopies(c.k, keyCount(c.k) + +cnt.dataset.tcount)); }
+  });
+  // compact filter (Revise#441): a change redraws the step's card lists
+  $("mbody").addEventListener("change", e => {
+    const k = tpl && e.target.dataset && e.target.dataset.tflt;
+    if (!k) return;
+    tpl.flt[k] = e.target.value; tpl.more = {};
+    tplKeepScroll(renderTemplate);
+    const again = $("mbody").querySelector(`[data-tflt="${k}"]`); if (again) again.focus();
+  });
+  $("mbody").addEventListener("click", e => {
+    if (!tpl) return;
+    const redraw = () => { tpl.more = {}; tplKeepScroll(renderTemplate); };
+    if (e.target.closest("[data-tfltclear]")) { tpl.flt = tplFltBlank(); tpl.fopen = ""; return redraw(); }
+    // Faction and Icon panels, as in the Card List (Revise#446)
+    const op = e.target.closest("[data-tfopen]");
+    if (op) { const v = op.dataset.tfopen; tpl.fopen = tpl.fopen === v ? "" : v; tplKeepScroll(renderTemplate); const b = v && $("mbody").querySelector(`[data-tfopen="${v}"]`); if (b) b.focus(); return; }
+    const fc = e.target.closest("[data-tff]");
+    if (fc && !fc.disabled) { tpl.flt.f = fc.dataset.tff; tpl.fopen = ""; return redraw(); }
+    const km = e.target.closest("[data-tfkm]");
+    if (km) { tpl.flt.km = km.dataset.tfkm; return redraw(); }
+    if (e.target.closest("[data-tfkclear]")) { tpl.flt.ks = []; return redraw(); }
+  });
+  $("mbody").addEventListener("change", e => {
+    if (!tpl || !e.target.dataset || !e.target.dataset.tfk) return;
+    const v = e.target.value, ks = tpl.flt.ks, i = ks.indexOf(v);
+    if (e.target.checked && i < 0) ks.push(v);
+    if (!e.target.checked && i >= 0) ks.splice(i, 1);
+    const top = (document.querySelector("#tplKPanel .kgrid") || {}).scrollTop || 0;
+    tpl.more = {}; tplKeepScroll(renderTemplate);
+    const g = document.querySelector("#tplKPanel .kgrid"); if (g) g.scrollTop = top;
+    const again = [...document.querySelectorAll("#tplKPanel [data-tfk]")].find(x => x.value === v); if (again) again.focus();
   });
   // remember folded sections (toggle doesn't bubble, so listen in the capture phase)
   $("mbody").addEventListener("toggle", e => {

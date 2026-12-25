@@ -37,7 +37,7 @@
   /** Seats that must pass before the newest declaration resolves (or a battle step goes on). */
   /** Hold types (Pack, Revise#168): each player turns each one ON / OFF. Permanent cards count as Break. */
   /** Pack (Revise#205): the Hold a player starts with, and gets back with “Default” */
-  AA4.HOLD_DEFAULT = { aggressive: false, battle: true, project: true, fast: true, effect: true, break: false, undo: true };
+  AA4.HOLD_DEFAULT = { aggressive: false, battle: true, project: true, fast: true, effect: true, break: false, undo: false };   // Undo — ask me to agree: OFF by default (Pack, Revise#434)
   AA4.HOLD_TYPES = [["aggressive", "Aggressive"], ["battle", "Attack / Guard"], ["project", "Project"], ["fast", "Fast"], ["effect", "Effect"], ["break", "Break / Permanent"], ["undo", "Undo — ask me to agree"]];
   /** The answer types (Revise#183: Aggressive = the ▼ attacks of the Active Phase; Attack / Guard = the Main Phase battles). */
   AA4.HOLD_ANSWER = ["aggressive", "battle", "project", "fast", "effect", "break"];   // Fast and Effect separate (Pack, Revise#207)

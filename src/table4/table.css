@@ -579,7 +579,7 @@ summary{cursor:pointer;font:800 13px var(--f-display)}
 .sittip .sr,.sitpop .sptip .sr{display:flex;justify-content:space-between;gap:14px;padding:1px 0}
 .sitsk{color:#9fb3d9}
 .sitns{color:#ffb35c;font-weight:700}
-.sitpop{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);pointer-events:none;opacity:0;transition:opacity 1s ease}
+.sitpop{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);pointer-events:none;opacity:0;transition:opacity .25s ease}
 .sitpop.in{opacity:1}
 .sitpop .spbox{background:#1d2233;color:#eef;border:1px solid #3a4260;border-radius:14px;padding:18px 24px;box-shadow:0 10px 40px rgba(0,0,0,.35);max-width:calc(100vw - 32px);text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
 .sitpop .spt{font-size:1.2em}
@@ -1226,3 +1226,107 @@ summary{cursor:pointer;font:800 13px var(--f-display)}
 .cdpickbar{display:flex;gap:8px;align-items:center;justify-content:flex-end;padding:10px 16px;border-top:1px solid var(--line)}.cdpickbar span{margin-right:auto;color:var(--muted);font-size:13px}.cdpickbar .btn{margin:0;padding:8px 18px}
 @media (max-width:900px){ .cdrow{flex-direction:column;align-items:stretch}.cdmain{flex:none}.cdside,.cdpage.sidefold .cdside{flex:none;width:100%;position:static;max-height:none}
   .cdpage.sidefold .cdfold{flex-direction:row;min-height:0;height:auto;padding:10px 16px}.cdpage.sidefold .cdfold span{writing-mode:horizontal-tb} }
+
+/* a card that is played as another card (PR326 – PR329, Revise#432) */
+.card-details .sameas{margin:6px 0;padding:8px 10px;border-radius:8px;border:1.5px solid #ffd447;background:rgba(255,212,71,.14);font-size:13px;line-height:1.5}
+
+/* ---- Active Area (Pack, Revise#436): the faction mark sits in the middle of its card slot, not beside the name ---- */
+.slot .card.empty{position:relative}
+.slot .card.empty::after{content:"";position:absolute;inset:0;background:center/min(58%,60px) no-repeat;opacity:.95;filter:brightness(1.6) saturate(1.15);pointer-events:none}
+.slot[data-slot="ego"] .card.empty::after{background-image:url(../factions/ego.png)}
+.slot[data-slot="arayashiki"] .card.empty::after{background-image:url(../factions/arayashiki.png)}
+.slot[data-slot="wizdom"] .card.empty::after{background-image:url(../factions/wizdom.png)}
+.slot[data-slot="darklore"] .card.empty::after{background-image:url(../factions/darklore.png)}
+.slot[data-slot="polestar"] .card.empty::after{background-image:url(../factions/polestar.png)}
+.slot[data-slot="eraser"] .card.empty::after{background-image:url(../factions/eraser.png)}
+.slot[data-slot="ego"]::before{background-image:url(../factions/ego.png)}
+.slot[data-slot="arayashiki"]::before{background-image:url(../factions/arayashiki.png)}
+.slot[data-slot="wizdom"]::before{background-image:url(../factions/wizdom.png)}
+.slot[data-slot="darklore"]::before{background-image:url(../factions/darklore.png)}
+.slot[data-slot="polestar"]::before{background-image:url(../factions/polestar.png)}
+.slot[data-slot="eraser"]::before{background-image:url(../factions/eraser.png)}   /* behind a party: the faint mark (its path is from assets/table.css — it was never loaded before) */
+/* ---- the site menu button (Pack, Revise#436) ---- */
+.hdrbtn.on{background:rgba(255,212,71,.22);border-color:var(--gilt)}
+.lh1 .hdrbtn{margin-left:10px;vertical-align:middle;font:700 12px var(--f-body)}
+/* ---- hand style (Pack, Revise#437): see-through, pinned to the screen or the field, bottom / left / right ---- */
+.hand{opacity:var(--ha,1);transition:opacity .15s}
+.hand:hover,.hand:focus-within{opacity:1}
+.hh .mini.ic.hstyleb{font-size:12px}
+.hh .mini.ic.hstyleb.on{background:rgba(255,212,71,.22);border-color:var(--gilt)}
+.hh{position:relative}
+.hstyle{position:absolute;right:0;bottom:calc(100% + 8px);z-index:30;display:grid;gap:8px;padding:10px 12px;min-width:250px;border-radius:12px;background:#0d1250;border:1px solid rgba(140,206,255,.6);box-shadow:0 10px 30px rgba(0,0,20,.6);color:var(--ink);cursor:default;font-size:12px}
+.hsrow{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.hsrow b{color:var(--ink);font-weight:700}
+.hsseg{display:inline-flex;gap:4px}
+.hsseg .btn.on{background:rgba(255,212,71,.25);border-color:var(--gilt);color:#fff}
+.hsrow input[type=range]{flex:1;min-width:90px;accent-color:var(--gilt)}
+.hsv{min-width:38px;text-align:right;font:700 11px var(--f-mono)}
+.hsnote{color:var(--muted);font-size:11px}
+@media (max-width:900px){ .hh .mini.ic.hstyleb{display:none} .hstyle{display:none} }
+@media (min-width:901px){
+  /* a side bar: one column of cards */
+  .hand.side-left,.hand.side-right{display:flex;flex-direction:column;width:auto!important;max-width:none!important;transform:none!important;padding:6px 30px 8px 8px}
+  .hand.side-left .hh,.hand.side-right .hh{flex-wrap:wrap;cursor:default;max-width:calc(var(--cw) * 1.15 + 40px);row-gap:4px}
+  .hand.side-left .hh .hbtns,.hand.side-right .hh .hbtns{margin-left:0}
+  .hand.side-left .hh .facnow,.hand.side-right .hh .facnow{display:none}
+  .hand.side-left .hc,.hand.side-right .hc{flex-direction:column;flex-wrap:nowrap;align-items:center;overflow-x:hidden!important;overflow-y:auto;flex:1 1 auto;min-height:0;scrollbar-width:thin}
+  .hand.side-left .hc > *,.hand.side-right .hc > *{margin-left:0!important;margin-right:0!important;flex:none}
+  .hand.side-left .chargew,.hand.side-right .chargew{max-width:calc(var(--cw) * 1.15 + 40px)}
+  .hand.side-left .hstyle,.hand.side-right .hstyle{bottom:auto;top:calc(100% + 6px);right:auto;left:0}
+  .hand.side-right .hstyle{left:auto;right:0}
+  /* pinned to the screen */
+  .hand.pin-screen.side-left{left:0!important;top:0!important;bottom:0!important;right:auto;border-radius:0;border-width:0 1px 0 0}
+  .hand.pin-screen.side-right{left:auto!important;right:320px;top:0!important;bottom:0!important;border-radius:0;border-width:0 0 0 1px}
+  /* pinned to the field: inside the field, it scrolls with it */
+  .tablewrap.hf{padding-bottom:24px}
+  .tablewrap.hf .hand{position:relative;left:auto!important;top:auto!important;bottom:auto!important;right:auto;transform:none!important;z-index:5}
+  .tablewrap.hf-bottom .hand{margin-top:10px;width:auto!important;max-width:none!important}
+  .tablewrap.hf-left,.tablewrap.hf-right{display:flex;align-items:flex-start;gap:8px}
+  .tablewrap.hf-left .table,.tablewrap.hf-right .table{flex:1 1 auto}
+  .tablewrap.hf-left .hand{order:-1}
+  .tablewrap.hf-left .hand,.tablewrap.hf-right .hand{flex:none;max-height:none}
+  .tablewrap.hf-left .hand .hc,.tablewrap.hf-right .hand .hc{overflow-y:visible}
+}
+
+/* ---- Open rooms: matchmaking (Pack, Revise#438) ---- */
+.lmnote{margin:8px 0 0;font-size:12px}
+.lmhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.lmhead h3{margin:0;font:800 15px var(--f-display)}
+.openrooms p{margin:4px 0;font-size:13px}
+.orlist{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:240px;overflow:auto}
+.orrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:rgba(6,8,40,.55)}
+.orn{display:flex;flex-direction:column;min-width:0}
+.orn b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.orn small{color:var(--muted);font-size:12px}
+
+/* ---- Resolve box: tinted after 1.5 s of waiting (Pack, Revise#439) — pastel red: the game waits for you; pastel blue: for another player ---- */
+.side > .resolve{transition:background-color .35s ease,border-color .35s ease,box-shadow .35s ease}
+.side > .resolve.waiting.wait-me{background:rgba(255,176,186,.34);border-color:#ffb3bd;box-shadow:0 0 0 2px rgba(255,179,189,.55),0 0 18px rgba(255,150,165,.35)}
+.side > .resolve.waiting.wait-other{background:rgba(168,208,255,.30);border-color:#a8d0ff;box-shadow:0 0 0 2px rgba(168,208,255,.5),0 0 18px rgba(140,190,255,.3)}
+.side > .resolve.waiting .rh::after{font:700 11px var(--f-body);margin-left:8px;padding:1px 8px;border-radius:999px;color:#1b1440}
+.side > .resolve.waiting.wait-me .rh::after{content:"waiting for you";background:#ffc2c7}
+.side > .resolve.waiting.wait-other .rh::after{content:"waiting for the other player";background:#bcdcff}
+@media (prefers-reduced-motion:reduce){.side > .resolve{transition:none}}
+
+/* Open rooms: is my room on the list? (Revise#442) */
+.orok { color: #1f7a3d; }
+.orbad { color: #b3261e; font-weight: 600; }
+
+/* ---- No area names on the field (Pack, Revise#444): the space of the labels goes back to the cards ---- */
+.row.act,.row.front,.row.back{padding-top:4px}
+.special{padding-top:0}
+.slot{position:relative}
+.slot > .sl{position:absolute;top:0;right:2px;z-index:2;background:rgba(0,0,20,.75);border-radius:6px;padding:0 4px}
+/* ---- Rooms: Player / Viewer (Pack, Revise#444) ---- */
+.orbtns{display:flex;gap:6px;flex:none}
+.orrow .btn:disabled{opacity:.45;cursor:not-allowed}
+.row.front .sortbtn,.row.back .sortbtn{top:0}
+/* a card inside a pile that may be chosen now (Revise#448) */
+.opts .cs.piletgt{position:relative;outline:3px solid var(--ribbon);outline-offset:1px}
+.opts .cs.piletgt .pu{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);font:700 11px var(--f-body);background:var(--ribbon);color:#04122a;border-radius:8px;padding:1px 7px;white-space:nowrap}
+
+/* 世界 ×4 (Revise#449): the deck may be opened to declare a card */
+.pile.deck.worlduse{outline:2px solid var(--gilt);outline-offset:1px;border-radius:8px}
+.deckuse{border:1px solid var(--gilt);border-radius:10px;padding:8px 10px;margin-bottom:10px;background:rgba(255,212,71,.06)}
+.deckuse .opts.cards{max-height:46vh;overflow:auto;margin-top:6px}
+.deckuse .cs:disabled{opacity:.45;cursor:default}

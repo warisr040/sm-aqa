@@ -369,7 +369,8 @@
   OPS.playerHitAgain = (ctx, op) => { if (ctx.S.players[op.seat] && !ctx.S.players[op.seat].lost) { ctx.emit({ e: "damageAgain", seat: op.seat, by: op.from }); AA4.damagePlayer(ctx, op.seat, op.d, { from: op.from }); } };
   OPS.extraHit = (ctx, op) => { const ch = ctx.S.chars[op.ch]; if (ch && !ch.flags.dying) AA4.damageChar(ctx, op.ch, op.d); };
   /** One side's battle damage to the other side's characters (multi / triple hits too). → true when every target was defeated (or is being asked whether to keep it). */
-  const battleHit = (ctx, targets, d, from) => { const S = ctx.S, db = ctx.db; return targets.filter(id => S.chars[id]).map(id => {
+  const battleHit = (ctx, targets, d, from, pre) => { const S = ctx.S, db = ctx.db; return targets.filter(id => S.chars[id]).map(id => {
+      if (pre && pre[id]) return AA4.damageChar(ctx, id, Object.assign({ battle: true, from, pre: pre[id] }, d));
       { const mh = from && S.chars[from] ? (AA4.charStats(S, db, from).multiHit || 1) - 1 : 0; if (mh > 0 && (d.normal || d.mental)) AA4.enqueue(S, Array.from({ length: mh }, () => ({ op: "extraHit", ch: id, d: Object.assign({ battle: true, from }, d) }))); }   // EP187 (Revise#157)
       if (from && S.chars[from] && AA4.charStats(S, db, from).tripleHit && (d.normal || d.mental)) AA4.enqueue(S, [{ op: "extraHit", ch: id, d: Object.assign({ battle: true, from }, d) }, { op: "extraHit", ch: id, d: Object.assign({ battle: true, from }, d) }]);   // Q#45 (Revise#145): 3 separate hits — each checked on its own, each kept on its own
       return AA4.damageChar(ctx, id, Object.assign({ battle: true, from }, d));
@@ -457,7 +458,7 @@
     const iA = ini(A), iB = ini(B);
     const pool = (side, ids, d) => { if (!(b.pool && b.pool[side]) || !(d.normal > 0)) return d; const tot = ids.filter(id => S.chars[id]).reduce((n, id) => n + (AA4.charStats(S, db, id).de || 0), 0); return d.normal < tot ? Object.assign({}, d, { normal: 0 }) : d; };   // Q#57 (Revise#155): 3461 / 3462 — normal damage below their total Defense is cancelled
     const dAx = pool("grd", B, dA), dBx = pool("att", A, dB);
-    const hit = (targets, d, from) => battleHit(ctx, targets, d, from);
+    const hit = (targets, d, from, pre) => battleHit(ctx, targets, d, from, pre);
     // Penetrate: normal damage beyond the (first) guard's Defense goes on (never when guarding)
     const pen = AA4.charStats(S, db, b.attacker).skills.penetrate ? Math.max(0, dA.normal - (AA4.charStats(S, db, B[0]).de || 0)) : 0;
     const card = id => { const st = AA4.charStats(S, db, id); return { ch: id, top: AA4.topOf(S.chars[id]), at: st.at || 0, atMental: !!st.atMental, atText: AA4.atkText(st), de: st.de, se: st.se, power: S.chars[id].power.length, controlled: AA4.isControlled(S.chars[id]), owner: S.chars[id].owner }; };
@@ -465,7 +466,17 @@
     const dual = ids => ids.some(id => S.chars[id] && AA4.charStats(S, db, id).dualTiming && AA4.charStats(S, db, id).skills.initiative);   // EX0256 (Revise#161): damage at the Initiative timing and again at the normal timing
     if (iA && !iB) { hit(B, dAx, b.attacker); b.initCounter = { op: "initCounter", battle: b.id, from: B.slice(), to: A.slice(), poolSide: "att", dual: dual(A), dualD: dAx, dualFrom: b.attacker }; }   // Initiative: first strike, then whoever is still there strikes back (Pack, Revise#207)
     else if (iB && !iA) { hit(A, dBx, B[0]); b.initCounter = { op: "initCounter", battle: b.id, from: A.slice(), to: B.slice(), poolSide: "grd", dual: dual(B), dualD: dBx, dualFrom: B[0] }; }
-    else { hit(B, dAx, b.attacker); hit(A, dBx, B[0]); }
+    else {
+      // Both sides strike at the same moment (Revise#448, Pack's report on 3756 ザラーム): what protects side A from side B's
+      // characters (Resist, "takes no battle damage from characters with power X or less" …) is worked out before side B is
+      // hit — a guard that was defeated first is off the field, and its damage used to pass unfiltered.
+      const plain = id => { const st = AA4.charStats(S, db, id); return !((st.multiHit || 1) > 1) && !st.tripleHit; };
+      const pre = B[0] && S.chars[B[0]] && plain(B[0]) ? Object.fromEntries(A.filter(id => S.chars[id]).map(id => [id, filterDamage(S, db, id, Object.assign({ battle: true, from: B[0] }, dBx))])) : null;
+      // the cards that make each fighter, as they are now: a "when this character deals battle damage" ability still answers when its
+      // character is defeated in the same exchange (Revise#450, Pack's report on 2870 バトルチェーンソー)
+      b.trigCards = Object.fromEntries(A.concat(B).filter(id => S.chars[id]).map(id => [id, [AA4.topOf(S.chars[id])].concat(AA4.inheritedCards(S, db, S.chars[id]), S.chars[id].perm)]));
+      hit(B, dAx, b.attacker); hit(A, dBx, B[0], pre);
+    }
     if (pen) {
       if (b.guard && b.defender != null) AA4.damagePlayer(ctx, b.defender, { normal: pen, mental: 0 }, { from: b.attacker, penetrate: true });
       else if (b.target.ch) {   // the character below in the same faction party
@@ -754,7 +765,7 @@
       const deck = S.players[ch.owner].zones.deck;
       if (deck.length >= d.mental) { for (let i = 0; i < d.mental; i++) AA4.moveCard(ctx, deck[deck.length - 1], { z: "discard" }); ctx.emit({ e: "note", text: `${d.mental} card(s) milled instead of the mental damage` }); d = Object.assign({}, d, { mental: 0 }); if (!(d.normal || 0)) return false; }
     }
-    const { normal, mental, why: cancelled } = filterDamage(S, db, chId, d);
+    const { normal, mental, why: cancelled } = d.pre || filterDamage(S, db, chId, d);   // pre: worked out before the other side was hit (Revise#448)
     if (d.battle && (normal || mental) && d.from && S.chars[d.from] && AA4.charStats(S, db, d.from).chargeLock) {   // ゲイ・ボウ: no power cards until the end of its owner's next turn
       const o = S.chars[d.from].owner;
       AA4.addMod(ctx, { src: { seat: o, ch: d.from, label: "ゲイ・ボウ" }, to: { ch: chId }, key: "noCharge", op: "grant", value: true, until: "seatTurn", untilSeat: o, skip: S.turn.player === o ? 1 : 0 });
@@ -787,8 +798,10 @@
   /** Ways to keep a character that would leave (Bind X, replacement abilities from the card database). */
   AA4.keepOptions = (S, db, chId, how) => {
     const ch = S.chars[chId], st = AA4.charStats(S, db, chId), out = [];
-    const bind = typeof st.skills.bind === "number" ? st.skills.bind : 0;
-    for (const n of (bind ? [...new Set((st.bindList || []).filter(x => x > 0).concat(st.bindList && st.bindList.length ? [] : [bind]))].sort((x, y) => x - y) : [])) if (ch.power.length >= n) out.push({ k: "bind", n, label: `Bind ${n}: ${n} power card${n === 1 ? "" : "s"} → Damage Pile` });   // each Bind X by itself (Pack, Revise#372)
+    // each Bind X by itself (Pack, Revise#372 / #429): "2 × Bind 1" is one way to pay (1 power card), Bind 1 and Bind 3 are two (1 or 3, never 4); Bind 0 keeps it for nothing (A3-21 3021)
+    const binds = typeof st.skills.bind === "number" ? [...new Set((st.skillList && st.skillList.bind && st.skillList.bind.length ? st.skillList.bind : [st.skills.bind]).filter(x => x >= 0))].sort((x, y) => x - y) : [];
+    const bind = binds.length ? binds[binds.length - 1] : 0;   // the largest one, for the other ways to pay a Bind
+    for (const n of binds) if (ch.power.length >= n) out.push({ k: "bind", n, label: n ? `Bind ${n}: ${n} power card${n === 1 ? "" : "s"} → Damage Pile` : "Bind 0: no power card is paid" });
     for (const m of AA4.allMods(S, db).filter(x => x.key === "tokenKeep" && x.src && x.src.seat === ch.owner && AA4.isControlled(ch))) {   // 3614 (Revise#147): "≪あなたの支配キャラクター≫が捨て札される場合、あなたの支配エリアのヒマワリ1人を捨て札することで、そのキャラクターを場に残すことが可能"
       if (m.value.icons && !st.icons.some(i => m.value.icons.includes(i))) continue;
       const alt = AA4.controlledOf(S, ch.owner).filter(id => id !== chId && !S.chars[id].flags.dying && (m.value.name ? AA4.charStats(S, db, id).tokenName === m.value.name : AA4.charStats(S, db, id).icons.some(i => m.value.icons.includes(i))));
@@ -817,7 +830,7 @@
       out.push({ k: "keepByCard", card: m.src.card, perm: !!(m.value && m.value.perm), label: `Discard ${m.value && m.value.perm ? "a Permanent card of it and " : ""}${AA4.cardName(db.card(S.cards[m.src.card].key))} instead` });
     if (ch.perm.length && AA4.allMods(S, db).some(m => m.key === "permKeep")) out.push({ k: "permKeep", label: `its ${ch.perm.length} Permanent card${ch.perm.length === 1 ? "" : "s"} → Damage Pile` });   // モルガン・ル・フェイ (Revise#131)
     if (AA4.isControlled(ch)) for (const m of AA4.allMods(S, db).filter(x => x.key === "demonKeep" && x.src && x.src.ch && S.chars[x.src.ch] && x.src.ch !== chId && (S.chars[x.src.ch].owner === ch.owner || (x.value && x.value.power0)) && S.chars[x.src.ch].power.length)) {
-      if (m.value && m.value.power0) { if (!ch.power.length) { out.push({ k: "demonKeep", from: m.src.ch, label: `1 power card of ${AA4.cardName(db.card(S.cards[AA4.topOf(S.chars[m.src.ch])].key))} → Damage Pile` }); break; } continue; }   // "≪パワー0のキャラクター≫が捨て札される場合…" (Revise#138)   // 真理亜・ファウスト: its power card pays for your 悪魔 / 悪魔♂
+      if (m.value && m.value.power0) { if (!ch.power.length) { out.push({ k: "demonKeep", from: m.src.ch, by: S.chars[m.src.ch].owner, label: `1 power card of ${AA4.cardName(db.card(S.cards[AA4.topOf(S.chars[m.src.ch])].key))} → Damage Pile` }); break; } continue; }   // "≪パワー0のキャラクター≫が捨て札される場合…" (Revise#138)   // 真理亜・ファウスト: its power card pays for your 悪魔 / 悪魔♂
       if ((st.icons || []).some(i => ((m.value && m.value.icons) || ["悪魔", "悪魔♂"]).includes(i))) { out.push({ k: "demonKeep", from: m.src.ch, label: `1 power card of ${AA4.cardName(db.card(S.cards[AA4.topOf(S.chars[m.src.ch])].key))} → Damage Pile` }); break; }
     }
     for (const id of ch.stack.concat(ch.perm)) {
@@ -865,9 +878,18 @@
     if (!opts.length) { AA4.removeChar(ctx, chId, how); return; }
     ch.flags.dying = true;
     ctx.emit({ e: "wouldLeave", ch: chId, owner: ch.owner, why: how.why || "", options: opts.map(o => o.label) });
-    AA4.ask(ctx, { seat: ch.owner, kind: "pick", options: ["let"].concat(opts.map((_, i) => "keep" + i)),
-      labels: ["Let it go"].concat(opts.map(o => "Keep — " + o.label)), reason: `${how.why || "It would leave the field"}: keep it?`, ref: { ch: chId },
-      then: [{ op: "keepOrLet", ch: chId, how, opts }] });
+    // Who decides (Revise#450, the report on 2520 新島 ひとみ): an option paid by another player's character ("このキャラクターのパワーカード1枚を
+    // あなたのダメージ置き場に置くことで…") is that player's choice, not the choice of the owner of the character that would leave.
+    const seats = [...new Set([ch.owner].concat(opts.map(o => (o.by != null ? o.by : ch.owner))))].filter(s => opts.some(o => (o.by != null ? o.by : ch.owner) === s));
+    OPS.keepAsk(ctx, { ch: chId, how, opts, seats, i: 0 });
+  };
+  OPS.keepAsk = (ctx, op) => {
+    const S = ctx.S, ch = S.chars[op.ch]; if (!ch) return;
+    const seat = op.seats[op.i], idx = op.opts.map((o, i) => ((o.by != null ? o.by : ch.owner) === seat ? i : -1)).filter(i => i >= 0);
+    const whose = seat === ch.owner ? "" : `${S.players[ch.owner].name}'s ${AA4.cardName(ctx.db.card(S.cards[AA4.topOf(ch)].key) || {})} — `;
+    AA4.ask(ctx, { seat, kind: "pick", options: ["let"].concat(idx.map(i => "keep" + i)),
+      labels: ["Let it go"].concat(idx.map(i => "Keep — " + op.opts[i].label)), reason: `${whose}${op.how.why || "It would leave the field"}: keep it?`, ref: { ch: op.ch },
+      then: [{ op: "keepOrLet", ch: op.ch, how: op.how, opts: op.opts, seats: op.seats, i: op.i }] });
   };
   OPS.dmgShieldAsk = (ctx, op) => {
     const S = ctx.S, ch = S.chars[op.ch]; if (!ch) return;
@@ -895,7 +917,10 @@
     if (!ch) return;
     ch.flags.dying = false;
     const pick = op.answer && op.answer[0];
-    if (!pick || pick === "let") { AA4.removeChar(ctx, op.ch, op.how); return; }
+    if (!pick || pick === "let") {
+      if (op.seats && op.i + 1 < op.seats.length) { ch.flags.dying = true; return OPS.keepAsk(ctx, Object.assign({}, op, { i: op.i + 1, answer: undefined })); }   // the next player who could keep it
+      AA4.removeChar(ctx, op.ch, op.how); return;
+    }
     const o = op.opts[+pick.slice(4)];
     if (o.k === "keepMill") { const deck = S.players[o.seat].zones.deck; for (let k = 0; k < o.n && deck.length; k++) AA4.moveCard(ctx, deck[deck.length - 1], { z: o.dest }); ctx.emit({ e: "keptOnField", ch: op.ch, how: o.label }); return; }   // Revise#180
     if (o.k === "bindSac") {
@@ -925,7 +950,7 @@
     else if (o.k === "permKeep") { for (const id of ch.perm.slice()) AA4.moveCard(ctx, id, { z: "damage" }); }
     else if (o.k === "demonKeep") { const f = S.chars[o.from]; if (f && f.power.length) AA4.moveCard(ctx, f.power[f.power.length - 1], { z: "damage" }); }
     else if (o.k === "bind") {
-      for (const id of ch.power.slice(-o.n)) AA4.moveCard(ctx, id, { z: "damage" });
+      if (o.n > 0) for (const id of ch.power.slice(-o.n)) AA4.moveCard(ctx, id, { z: "damage" });
       if (o.n === 1 && AA4.charStats(S, ctx.db, op.ch).bindRecycle) {   // "このキャラクターのバインド1のスキルを使用した場合、≪あなたの捨て札置き場の一番上のカード1枚≫をあなたのデッキの一番上に置く" (Revise#126)
         const dp = S.players[ch.owner].zones.discard;
         if (dp.length) AA4.moveCard(ctx, dp[dp.length - 1], { z: "deck", seat: ch.owner });
@@ -1024,6 +1049,7 @@
       if (ch.flags.dying) continue;
       const st = AA4.charStats(S, ctx.db, ch.id);
       if (st.se == null || ch.power.length <= st.se) continue;
+      if (S.decisions.some(d => d.ref && d.ref.overMental && d.ref.ch === ch.id)) continue;   // already asked and not answered yet: with several characters over their Mental at once, each answer ran this check again and asked the others a second and third time (エクリプス, AQ-050, Revise#452)
       const n = ch.power.length - st.se;
       ctx.emit({ e: "overMental", ch: ch.id, power: ch.power.length, mental: st.se });
       AA4.ask(ctx, { seat: ch.owner, kind: "cards", options: ch.power.slice(), min: n, max: n, auto: false, ref: { ch: ch.id, overMental: true, field: true },

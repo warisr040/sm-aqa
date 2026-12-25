@@ -75,7 +75,7 @@
   /** Outlaw "Fool text" (Pack, Q#66 / Revise#165): an A3-23 joke card plays its フールテキスト instead */
   AA4.foolInfo = inf => Object.assign({}, inf, inf.fool, { foolOn: true });
   /** A card with modes ("以下の効果から1つを選択して使用宣言する", Revise#164): the info as the chosen mode */
-  AA4.modeInfo = (inf, i) => Object.assign({}, inf, { play: inf.play.modes[i], mode: i }, inf.play.modes[i].factorLess ? { factor: AA4.factorMinus(inf.factor, inf.play.modes[i].factorLess) } : {});
+  AA4.modeInfo = (inf, i) => Object.assign({}, inf, { play: inf.play.declIcon ? Object.assign({ declIcon: true }, inf.play.modes[i]) : inf.play.modes[i], mode: i }, inf.play.modes[i].factorLess ? { factor: AA4.factorMinus(inf.factor, inf.play.modes[i].factorLess) } : {});
   AA4.factorMinus = (f, n) => { const out = Object.assign({}, f || {}); let left = n; for (const k of Object.keys(out)) { while (left > 0 && out[k] > 0) { out[k]--; left--; } if (!out[k]) delete out[k]; } return out; };
   AA4.cardInfo = (S, db, id) => {
     const c = S.cards[id], infF = (c && db.card(c.key)) || {}, inf0 = infF.fool && S.rules && S.rules.outlawFool ? AA4.foolInfo(infF) : infF, inf = c && c.mode != null && inf0.play && inf0.play.modes && inf0.play.modes[c.mode] ? AA4.modeInfo(inf0, c.mode) : inf0;
@@ -83,6 +83,15 @@
     return c && c.asBreak && inf.asBreak ? AA4.asBreakInfo(inf) : inf;
   };
   /** The characters a character is in battle with now (attacker ↔ guard / attacked character, and Synchro joiners). */
+  /** How many Breakthroughs a character has (Revise#448): the ones printed on its top card ("ブレイクスルー ×3" counts 3), on cards
+      whose skills it inherits, and each one given by an effect. 0 when its Breakthrough is negated. */
+  AA4.breakthroughCount = (S, db, chId) => {
+    const ch = S.chars[chId]; if (!ch || !AA4.charStats(S, db, chId).skills.breakthrough) return 0;
+    const of = id => { const v = ((db.card(S.cards[id].key) || {}).skills || {}).breakthrough; return typeof v === "number" ? v : v ? 1 : 0; };
+    let n = of(AA4.topOf(ch)) + AA4.inheritedCards(S, db, ch).reduce((k, id) => k + of(id), 0);
+    for (const m of AA4.allMods(S, db)) if (m.key === "skill" && m.op !== "remove" && m.value && m.value.id === "breakthrough" && AA4.modAppliesToChar(S, db, m, chId)) n++;
+    return n;
+  };
   AA4.battleOppsOf = (S, chId) => {
     const b = S.battle;
     if (!b || !chId) return [];
@@ -142,6 +151,11 @@
       if (v.attackChars) out.attackChars.push({});
       if (v.freeJoinWith) out.freeJoinWith = v.freeJoinWith;   // 3534 (Revise#152)
     }
+    // Pack (Revise#429): several Draw / Charge / Bind / Boost on one character are kept one by one ("2 × Charge 1", never "Charge 2").
+    // skillList[id] = every instance (a number, or {x} until it is worked out); skills[id] = what the rules use: all of them together for
+    // Charge and Draw (each one works), the largest for Bind and Boost (one of them is used at a time).
+    out.skillList = {};
+    for (const k of SKILL_LISTED) if (out.skills[k] != null && out.skills[k] !== true) out.skillList[k] = [out.skills[k]];
     // "…異なるカード名称の“X”のスキル・エフェクト・アビリティ全てを得る" (Revise#087): skills and effect lines of those cards
     for (const id of AA4.inheritedCards(S, db, ch)) {
       const inf = db.card(S.cards[id].key) || {};
@@ -189,9 +203,18 @@
       // "バインドX Xは…に等しい" / "ドロー-X Xは…" (M1a): a skill value defined by the text → the number now
       if (out.perAggRemove) {   // 3266 (Revise#152): "このキャラクターの持つ▼またはリムーブXのスキル1つにつき、チャージ1・パーマネント+1を得る" — each card of it with ▼ or Remove counts
         const n = ch.stack.concat(ch.perm).filter(id => { const i = db.card(S.cards[id].key) || {}; return !!(i.aggressive || (i.skills && (i.skills.remove || i.skills.aggressive))); }).length;
-        if (n) { out.skills.charge = (+out.skills.charge || 0) + n; out.skills.permanent = (+out.skills.permanent || 0) + n; }
+        if (n) { for (let i = 0; i < n; i++) out.skills.charge = mergeSkill(out.skills.charge, 1, "charge", out); out.skills.permanent = (+out.skills.permanent || 0) + n; }
       }
-      for (const [k, v] of Object.entries(out.skills)) if (v && typeof v === "object" && v.x && typeof v.x === "object") out.skills[k] = Math.max(v.base != null ? 0 : -99, (v.base || 0) + (v.sign || 1) * AA4.xOf(S, db, v.x, { ch: chId, seat: ch.owner, card: AA4.topOf(ch) }));   // base: "バインド3-X"
+      const skX = v => (v && typeof v === "object" && v.x && typeof v.x === "object" ? Math.max(v.base != null ? 0 : -99, (v.base || 0) + (v.sign || 1) * AA4.xOf(S, db, v.x, { ch: chId, seat: ch.owner, card: AA4.topOf(ch) })) : v);
+      for (const k of SKILL_LISTED) {   // every instance as a number; then "1 skill is negated" takes one instance away (Revise#429)
+        if (out.skills[k] == null) { out.skillList[k] = []; continue; }
+        const L = (out.skillList[k] || []).map(skX).filter(n => typeof n === "number");
+        for (const o of (out._skillOff || []).filter(o => o.id === k)) { const i = L.indexOf(o.x); if (i >= 0) L.splice(i, 1); else if (L.length) L.splice(0, 1); }
+        out.skillList[k] = L;
+        if (L.length) out.skills[k] = SKILL_ONE.includes(k) ? Math.max(...L) : L.reduce((a, b) => a + b, 0);
+        else if (out.skills[k] !== true || (out._skillOff || []).some(o => o.id === k)) delete out.skills[k];
+      }
+      for (const [k, v] of Object.entries(out.skills)) if (!SKILL_LISTED.includes(k) && v && typeof v === "object" && v.x && typeof v.x === "object") out.skills[k] = Math.max(v.base != null ? 0 : -99, (v.base || 0) + (v.sign || 1) * AA4.xOf(S, db, v.x, { ch: chId, seat: ch.owner, card: AA4.topOf(ch) }));   // base: "バインド3-X"
       if (out.skills.permanent) out.permLimit += +out.skills.permanent || 0;
       if (out.skills.intercept) { out.guardCost -= 1; out.parts.push({ label: "Intercept", key: "guardCost", n: -1 }); }
       if (out.statSwap) { out.de = out.se; out.at = ch.power.length; out.atMental = true; }   // "…精神力を耐久力、本来の攻撃力の代わりに、パワーに等しい数値の精神攻撃力を持つものとして判定する" (Revise#109)
@@ -213,6 +236,8 @@
         out.atN = Math.max(0, n); out.atM = Math.max(0, mm); out.at = out.atN + out.atM;
         Object.defineProperty(out, "_atSet", { value: undefined, enumerable: false, writable: true });
       }
+      for (const k of SKILL_LISTED) if (out.skills[k] == null || !Array.isArray(out.skillList[k]) || out.skillList[k].some(n => typeof n !== "number")) out.skillList[k] = out.skills[k] == null || typeof out.skills[k] !== "number" ? [] : [out.skills[k]];   // negated after the list was made, or left the function early
+      out.bindList = out.skillList.bind;
       for (const k of ["se", "at", "de"]) if (out[k] != null) out[k] = Math.max(0, out[k]);
       out.effectCost = Math.max(0, out.effectCost); out.attackCost = Math.max(0, out.attackCost); out.guardCost = Math.max(0, out.guardCost); out.permLimit = Math.max(0, out.permLimit);
     } finally { c.busy.delete(chId); c.partial.delete(chId); }
@@ -220,6 +245,12 @@
     return out;
   };
   const num = v => (v == null || v === "" || isNaN(+v) ? null : +v);
+  /** Skills kept one instance each (Pack, Revise#429). SKILL_ONE: only one instance is used at a time (the player picks which). */
+  const SKILL_LISTED = ["draw", "charge", "bind", "boost"], SKILL_ONE = ["bind", "boost"];
+  AA4.SKILL_LISTED = SKILL_LISTED;
+  /** "2 × Charge 1 · Charge 2": the instances of a listed skill as words (table, choices, log). */
+  AA4.skillWords = (id, list) => { const en = (AA4.SKILLS[id] || { en: id }).en, by = new Map(); for (const n of list) by.set(n, (by.get(n) || 0) + 1);
+    return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([n, c]) => (c > 1 ? c + " × " : "") + en + " " + n); };
   function add(out, k, n) { out[k] = (out[k] == null ? 0 : out[k]) + n; }
   /** A modifier value: a number, or {x: <definition>, sign} worked out now (C2: "…に+Xする。Xはこのキャラクターのパワーに等しい"). */
   AA4.modValue = (S, db, m) => {
@@ -383,6 +414,11 @@
         add(out, "at", v); out.atPlusM = (out.atPlusM || 0) + v;
         out.parts.push({ label, key: "at", op: "add", n: v, mental: true }); return;
       }
+      case "atAny": {   // "攻撃力に+X・+(X)" (Revise#450, Pack's report on 1206): +X to the Attack the character has — mental Attack on a mental-Attack character, normal on the others
+        const v = +AA4.modValue(S, db, m) || 0;
+        add(out, "at", v); if (out.atMental) out.atPlusM = (out.atPlusM || 0) + v; else out.atPlusN = (out.atPlusN || 0) + v;
+        out.parts.push(out.atMental ? { label, key: "at", op: "add", n: v, mental: true } : { label, key: "at", op: "add", n: v }); return;
+      }
       case "se": case "at": case "de": {
         const v = +AA4.modValue(S, db, m) || 0;
         if (m.op === "set") { out[m.key] = v; if (m.key === "at") out._atSet = true; } else { add(out, m.key, v); if (m.key === "at") out.atPlusN = (out.atPlusN || 0) + v; }   // atPlusN: "攻撃力に+N" (Revise#206)
@@ -467,7 +503,7 @@
       case "zeroPowerCardDie": if (m.src && m.src.card) (out.zeroPowerCards = out.zeroPowerCards || []).push(m.src.card); return;   // A3-PP PP075 (Revise#342)
       case "noRespIfOnly": out.noRespIfOnly = true; return;
       case "stackAllIcons": { const c = S.chars[out.id]; if (c) { const fs = new Set(); for (const id of c.stack) { if (id === AA4.topOf(c)) continue; const inf = db.card(S.cards[id].key) || {}; for (const i of inf.icons || []) if (!out.icons.includes(i)) out.icons.push(i); if (inf.faction) fs.add(inf.faction); } for (const f of fs) out.factorBonus[f] = (out.factorBonus[f] || 0) + 1; } return; }   // 2900 (Revise#151)
-      case "battleOppSkillsOff": if ((m.value && m.value.ofSel) ? AA4.battleOppsOf(S, out.id).some(o => S.chars[o] && AA4.matchChar(S, db, m.value.ofSel, o, { seat: m.src && m.src.seat })) : (w => w && w !== out.id && S.chars[w] && AA4.battleOppsOf(S, w).includes(out.id))((m.value && m.value.of) || (m.src && m.src.ch))) { out.skills = {}; out.negated.skills = true; } return;   // 3753
+      case "battleOppSkillsOff": if ((m.value && m.value.ofSel) ? AA4.battleOppsOf(S, out.id).some(o => S.chars[o] && AA4.matchChar(S, db, m.value.ofSel, o, { seat: m.src && m.src.seat })) : (w => w && w !== out.id && S.chars[w] && AA4.battleOppsOf(S, w).includes(out.id))((m.value && m.value.of) || (m.src && m.src.ch))) { out.skills = {}, out.skillList = {}; out.negated.skills = true; } return;   // 3753
       case "reflectNext": return;
       case "battleKillSplit": out.battleKillSplit = true; return;
       case "doomMain": case "onEnterPower": case "designatedBy": case "guardStrip": return;
@@ -522,7 +558,7 @@
       case "breakMinus": { const c = S.chars[out.id]; if (c && m.value && AA4.topOf(c) !== m.value.top) add(out, "se", -(+m.value.x || 0)); return; }   // カッサンドラ: "目標にブレイクカードがセットされた場合、…目標の精神力に-Xする" (Revise#132)
       case "battleOppNegate":   // シルマリル (Revise#131): "このキャラクターがバトルする際、≪…バトル相手を対象に含む…と、このキャラクターのバトル相手のスキル・エフェクト全て≫を無効化する"
         if (m.src && m.src.ch && m.src.ch !== out.id && S.chars[m.src.ch] && AA4.battleOppsOf(S, m.src.ch).includes(out.id)) {
-          out.skills = {}; out.negated.skills = true; out.negated.effects = true;
+          out.skills = {}, out.skillList = {}; out.negated.skills = true; out.negated.effects = true;
           out.untargetable.push({ label, from: ["Project", "Fast", "Effect"] });
           out.parts.push({ label, key: "negate", n: "skills and effects (battle)" });
         }
@@ -530,8 +566,8 @@
       case "noPayFor": (out.noPayFor = out.noPayFor || []).push(...[].concat((m.value && m.value.kinds) || [])); return;
       case "zeroDmgPower": out.zeroDmgPower = true; return;
       case "stackCharSkills": { const ch = S.chars[chId]; if (ch) for (const id of ch.stack) { const inf = S.cards[id] && db.card(S.cards[id].key); if (inf && inf.type === "Character" && inf.skills) for (const [k, v] of Object.entries(inf.skills)) out.skills[k] = mergeSkill(out.skills[k], v, k, out); } return; }   // A3-22 3305 (Revise#170)
-      case "copyBattleOppSkills": { if (AA4._cbos) return; AA4._cbos = true; try { for (const w of AA4.battleOppsOf(S, out.id)) if (S.chars[w]) for (const [k, v] of Object.entries(AA4.charStats(S, db, w).skills || {})) out.skills[k] = mergeSkill(out.skills[k], v, k, out); } finally { AA4._cbos = false; } return; }   // "バトルする際、…バトル相手の持つスキル全てを得る" (EP422, Revise#355)
-      case "copySkillsOf": { const o = m.value && S.chars[m.value] && !(m.to && m.to.ch === m.value) ? AA4.charStats(S, db, m.value) : null; if (o) for (const [k, v] of Object.entries(o.skills || {})) out.skills[k] = mergeSkill(out.skills[k], v, k, out); return; }   // "目標のスキル全てを得る" (Revise#130)
+      case "copyBattleOppSkills": { if (AA4._cbos) return; AA4._cbos = true; try { for (const w of AA4.battleOppsOf(S, out.id)) if (S.chars[w]) takeSkills(out, AA4.charStats(S, db, w)); } finally { AA4._cbos = false; } return; }   // "バトルする際、…バトル相手の持つスキル全てを得る" (EP422, Revise#355)
+      case "copySkillsOf": { const o = m.value && S.chars[m.value] && !(m.to && m.to.ch === m.value) ? AA4.charStats(S, db, m.value) : null; if (o) takeSkills(out, o); return; }   // "目標のスキル全てを得る" (Revise#130)
       case "altPay":
         if (m.value && (m.value.kinds || m.value.self)) { (out.altPayX = out.altPayX || []).push({ kind: m.value.kind, kinds: m.value.kinds || null, card: m.value.self && m.src ? m.src.card : null, to: m.value.to || null }); return; }   // + kind "hand" with kinds (Revise#174)   // "このカードを捨て札することで、≪このキャラクター≫からアタックコストを支払ったものとして扱う" (A3-08 1280, Revise#170)
         (out.altPay = out.altPay || []).push((m.value && m.value.kind) || "hand"); if (m.value && m.value.kind === "discTop" && m.src) (out.altPaySrc = out.altPaySrc || {}).discTop = m.src.card; return;
@@ -545,7 +581,7 @@
           const had = new Set(seen);
           o.stack.forEach(take);
           const named = o.stack.some(id => { const inf = db.card(S.cards[id].key) || {}; return inf.type === "Break" && inf.name && !had.has(inf.jp); });
-          if (named && o.id !== (m.to && m.to.ch)) for (const [k, v] of Object.entries(AA4.charStats(S, db, o.id).skills || {})) out.skills[k] = mergeSkill(out.skills[k], v, k, out);   // the skills it has now, gained ones too (Pack, Revise#127)
+          if (named && o.id !== (m.to && m.to.ch)) takeSkills(out, AA4.charStats(S, db, o.id));   // the skills it has now, gained ones too (Pack, Revise#127)
         }
         for (const p of S.players) if (p.seat !== me) p.zones.damage.forEach(take);
         return;
@@ -562,7 +598,7 @@
       case "noCharge": out.noCharge = true; return;
       case "noSetOn": out.noSet = true; out.noCharge = true; return;   // A3-02 0422 (Revise#161): "カードをセットすることができない"
       case "negate":
-        if (m.value && m.value.skills) out.skills = {};
+        if (m.value && m.value.skills) out.skills = {}, out.skillList = {};
         if (m.value && m.value.effCostMax != null) { out.negated.effCostMax = Math.max(out.negated.effCostMax == null ? -1 : out.negated.effCostMax, +m.value.effCostMax || 0); }
         else if (!m.value || m.value.effects) out.negated.effects = true;
         if (m.value && m.value.skills) out.negated.skills = true;
@@ -570,11 +606,12 @@
       case "atMental": out.atMental = !!m.value; return;
       case "skill":
         if (m.op !== "remove" && m.value && m.value.x && typeof m.value.x === "object" && m.value.x.x) { const xv = (m.value.x.sign || 1) * AA4.xOf(S, db, m.value.x.x, m.src || {}); if (!xv) return; m = Object.assign({}, m, { value: Object.assign({}, m.value, { x: xv }) }); }   // "…N枚につき、チャージ1を得" (Revise#260)
-        if (m.op === "remove") { delete out.skills[m.value.id]; if (m.value.id === "bind") out.bindList = []; }
+        if (m.op === "remove" && m.value.one && SKILL_LISTED.includes(m.value.id)) (out._skillOff = out._skillOff || []).push({ id: m.value.id, x: m.value.x });   // one instance only: "…の持つスキル1つを無効化する" (Revise#429)
+        else if (m.op === "remove") { delete out.skills[m.value.id]; if (out.skillList[m.value.id]) out.skillList[m.value.id] = []; }
         else if (m.value.id === "initiative" && m.op !== "remove") { out.initCount++; out.skills.initiative = mergeSkill(out.skills.initiative, m.value.x); }
-        else if (m.value.set) { out.skills[m.value.id] = m.value.x; if (m.value.id === "bind") out.bindList = []; }   // "バインド0を得る": the value becomes that (Revise#152)
+        else if (m.value.set && !SKILL_LISTED.includes(m.value.id)) out.skills[m.value.id] = m.value.x;   // "…を得る": the value becomes that (Revise#152) — Bind 0 is now one more Bind of its own (Revise#429)   // "バインド0を得る": the value becomes that (Revise#152)
         else out.skills[m.value.id] = mergeSkill(out.skills[m.value.id], m.value.x, m.value.id, out);
-        out.parts.push(Object.assign({ label, key: "skill", op: m.op, n: m.value.id }, typeof m.value.x === "number" ? { v: m.value.x } : {})); return;   // v: "Permanent +1" (Pack, Revise#235)
+        out.parts.push(Object.assign({ label, key: "skill", op: m.op, n: m.value.id }, typeof m.value.x === "number" ? { v: m.value.x } : {}, m.value.one ? { one: true } : {})); return;   // v: "Permanent +1" (Pack, Revise#235)
       case "allIcons": { if (!AA4._allIcons) AA4._allIcons = [...new Set(db.all().flatMap(c => c.icons || []))]; for (const i of AA4._allIcons) if (!out.icons.includes(i)) out.icons.push(i); return; }   // "≪このキャラクター≫は、全ての分類を持つ" (Revise#144)
       case "icon":
         if (m.op === "remove") out.icons = out.icons.filter(i => i !== m.value); else if (!out.icons.includes(m.value)) out.icons.push(m.value);
@@ -596,9 +633,21 @@
     }
   }
   /** Two copies of a valued skill add up (Charge 1 + Charge 1 = 2); on / off skills stay true. */
+  /** Every skill another character has now, instance by instance (Revise#429). */
+  function takeSkills(out, st) {
+    for (const [k, v] of Object.entries(st.skills || {})) {
+      const L = SKILL_LISTED.includes(k) && st.skillList && st.skillList[k] && st.skillList[k].length ? st.skillList[k] : [v];
+      for (const n of L) out.skills[k] = mergeSkill(out.skills[k], n, k, out);
+    }
+  }
   function mergeSkill(old, x, id, out) {
     if (x === true || x == null) return old || true;
-    if (id === "bind" && typeof x === "number" && out) { (out.bindList = out.bindList || []).push(x); return Math.max(typeof old === "number" ? old : 0, x); }   // Pack (Revise#372): several Bind X are not added up — each one is its own way to pay (Bind 1 and Bind 3: 1 or 3 power cards, never 4)
+    if (out && SKILL_LISTED.includes(id) && (typeof x === "number" || (typeof x === "object" && x.x))) {   // one more instance (Revise#429; Bind since Revise#372)
+      (out.skillList[id] = out.skillList[id] || []).push(x);
+      if (typeof x !== "number") return typeof old === "number" ? old : x;   // worked out with the others at the end
+      const o = typeof old === "number" ? old : 0;
+      return SKILL_ONE.includes(id) ? Math.max(o, x) : o + x;
+    }
     if (typeof x === "number") return (typeof old === "number" ? old : 0) + x;
     return x;   // structured skills (Resist / Protect / Search): the newest wins
   }
@@ -626,7 +675,7 @@
     for (const m of AA4.allMods(S, db)) {   // the Player's own skills (Pack, Revise#214): "≪あなた≫はチャージ5を得る" (A3-18 2466) — Charge / Draw / Capacity count like a character's
       if (m.key !== "skill" || !m.value || !m.value.id || !AA4.modAppliesToSeat(S, m, seat) || !condOk(S, db, m, { seat, src: m.src })) continue;
       const id = m.value.id, x = typeof m.value.x === "number" ? m.value.x : null;
-      if (m.op === "remove") { delete out.skills[id]; if (id === "bind") out.bindList = []; continue; }
+      if (m.op === "remove") { delete out.skills[id]; continue; }
       out.skills[id] = x != null ? (typeof out.skills[id] === "number" ? out.skills[id] + x : x) : true;
       if (x != null && id === "charge") out.charge += x;
       if (x != null && id === "draw") out.draw += x;
@@ -655,7 +704,7 @@
       if (b.icon && !(info.icons || []).includes(b.icon)) continue;
       if (b.areaTarget && !(info.play && (!info.play.target || info.play.target.count === "all") && /"all":/.test(JSON.stringify(info.play.steps || [])))) continue;   // 3046: "効果範囲目標のプロジェクトカード・ファストカード"
       if (b.costEq != null && info.cost !== b.costEq) continue;   // "指定した数のコストの…カードは使用宣言できない" (PP212, Revise#359)
-      if (b.costIsX && info.cost !== "X") continue;   // 3119: "本来のコストがXの、Xを任意で指定する…カード"
+      if (b.costIsX && (info.cost !== "X" || (info.play && (info.play.x || (info.play.steps || []).some(q => q.costEq === "X"))))) continue;   // only where the player names X freely — an X the card text defines is not "任意で指定する" (Revise#448)   // 3119: "本来のコストがXの、Xを任意で指定する…カード"
       if (b.notType && info.type === b.notType) continue;
       if (!condOk(S, db, m, { seat, src: m.src })) continue;
       return m;
@@ -755,6 +804,7 @@
   AA4.endMod = (ctx, id) => {
     const S = ctx.S, i = S.modifiers.findIndex(m => m.id === id);
     if (i < 0) return;
+    { const sc = S.modifiers[i].src && S.modifiers[i].src.card && S.cards[S.modifiers[i].src.card]; if (sc && sc.stay && sc.place.z === "special" && !ctx.byHand) return; }   // 世界 (Revise#449): its effect is never ended by another effect
     const [m] = S.modifiers.splice(i, 1);
     AA4.touch(S);
     ctx.emit({ e: "modEnded", mod: id, label: m.src && m.src.label });
@@ -944,6 +994,7 @@
   /** Short English text for a modifier ("[Student] + Attack 2", "Attack banned"). */
   AA4.modText = m => {
     const v = m.value, sign = n => (n > 0 ? "+ " : "− ") + Math.abs(n);
+    if (m.key === "atAny") return `${+m.value >= 0 ? "+" : "−"}${Math.abs(+m.value || 0)} Attack (normal or mental, whichever it has)`;
     if (m.key === "atm") return `${+m.value >= 0 ? "+" : "−"} Mental Attack (${Math.abs(+m.value || 0)})`;
     const what = { se: "Mental", at: "Attack", de: "Defense", attackCost: "Attack cost", guardCost: "Guard cost", handLimit: "Hand limit", draw: "Draw", charge: "Charge" }[m.key];
     if (what) return m.op === "set" ? `${what} = ${v}` : `${sign(+v)} ${what}`.replace(/^([+−]) (\d+) (.*)$/, "$1 $3 $2");

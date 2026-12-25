@@ -41,6 +41,13 @@ Output: `dist/aquarian-age-helper/` (drag this folder onto Netlify → Deploys) 
 | `src/table4/` | v4 game table page (`table.html`): `page.html`, `table.css`, `t1-app.js` (rooms, transports, log), `t2-render.js` (boards, Resolve box, hand), `t3-input.js` (clicks, menus, pop-ups). Built with `src/engine/` into `assets/table.js` |
 | `tests/table_ui.js` | v4 table browser tests: `python3 build.py && node tests/table_ui.js` |
 | `tests/target_attack_ui.js` | Game Table: the “Targeting attack” menu line and the pick on the field (Revise#428): `node tests/target_attack_ui.js` |
+| `tests/skills_ui.js` | Game Table: skills shown one by one, the “Played as” note, the class named at a declaration (Revise#429 / #431 / #432): `node tests/skills_ui.js` |
+| `tests/hand_style_ui.js` | The table inside the site: Hide menu, faction marks in the Active Area, hand style — pin, position, see-through (Revise#436 / #437): `node tests/hand_style_ui.js` |
+| `tests/match_ui.js` | Game Table: Open rooms and Quick match (Revise#438), with a stand-in for Firebase: `node tests/match_ui.js` |
+| `tests/wait_tint_ui.js` | Game Table: the Resolve box tinted after 1.5 s of waiting — red for you, blue for another player (Revise#439): `node tests/wait_tint_ui.js` |
+| `tests/pile_target_ui.js` | Game Table: a target that lies in a pile — the pile is blue, the card inside has “Choose” (Revise#448): `node tests/pile_target_ui.js` |
+| `tests/world_deck_ui.js` | Game Table: 世界 ×4 — a WIZ-DOM card declared from the deck viewer, once a turn (Revise#449): `node tests/world_deck_ui.js` |
+| `tests/filter_panel_ui.js` | Card List: an open filter panel closes when the user turns to the cards (Revise#451): `node tests/filter_panel_ui.js` |
 | `src/coverage/page.html` | Card rule coverage page (`coverage.html`): status of every card from `rules.js`, lines still done by hand |
 | `tools/rules_compile.py` | v4 rule database compiler: every card of the card list → `dist/…/assets/rules.js` (run by build.py; prints the coverage report) |
 | `tests/engine/run.js` | v4 engine tests: `node tests/engine/run.js` (unit, rules B2–B6 in `rules_tests.js`, scenarios in `tests/engine/scenarios/`, random legal games, real card list after `python3 build.py`) |

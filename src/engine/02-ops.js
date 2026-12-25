@@ -87,6 +87,8 @@
   function moveCard(ctx, id, to0, vis) {
     const S = ctx.S, c = S.cards[id];
     if (!c) throw new Error(`no card ${id}`);
+    // 世界 (Pack, Revise#449): "can't be discarded — its effect always stays on the field": no effect moves it out of the Special Area
+    if (c.stay && c.place.z === "special" && !ctx.byHand && to0 && to0.z !== "special") { ctx.emit({ e: "note", text: "It can't leave the field: its effect always stays (世界)" }); return; }
     const from = c.place, before = AA4.seenBy(S, c);
     let to = destOf(S, c, to0);
     if (S.stage === "play" && from.z === "hand" && to.z === "discard" && seatHas(S, ctx.db, from.seat != null ? from.seat : c.owner, "handDiscardToDamage")) to = destOf(S, c, { z: "damage" });   // 3228 (Revise#151): "手札からカードが捨て札された場合、≪捨て札されたカード≫は、そのオーナーのダメージ置き場に置かれる"
@@ -95,6 +97,7 @@
     if (c.permToken && !(to.z === "char" && to.role === "perm")) delete c.permToken;   // a token Permanent is a plain card again   // “糸” ends when the card leaves (Revise#135)
     if (c.asFast && !["special", "declared"].includes(to.z)) delete c.asFast;
     if (c.endTo && !["special", "declared"].includes(to.z)) delete c.endTo;
+    if (c.stay && to.z !== "special") delete c.stay;
     if (c.mode != null && !["special", "declared"].includes(to.z)) delete c.mode;   // the chosen mode ends when the card leaves   // used as a Fast card: a Break card again once it leaves
     if (c.asBreak && !["char", "declared", "cost"].includes(to.z) && !AA4.AREAS.includes(to.z)) delete c.asBreak;   // a Character card used as a Break card is a Character card again
     if (AA4.AREAS.includes(to.z)) newChar(ctx, c, to);
