@@ -17,7 +17,8 @@ Output: `dist/aquarian-age-helper/` and `dist/aquarian-age-helper.zip`.
 ## Put a new version live
 
 This repository is the only source of the live site. Netlify builds it (`netlify.toml`, `requirements.txt`) and puts it live on every
-change of the `main` branch. So: work on a branch, open a pull request, check it, merge it. Do not drag a folder onto Netlify any more:
+change of the `main` branch. So: work on a branch, open a pull request, check it, merge it. Netlify also builds a preview of every
+pull request; opening it needs a login to the owner's Netlify team. A build that fails does not touch the live site. Do not drag a folder onto Netlify any more:
 the next merge would replace it. To go back to an older version: Netlify → Deploys → pick the older deploy → Publish deploy.
 
 The story text (`story-content.json`) is never put here: this repository is public and the story is for logged-in players.
