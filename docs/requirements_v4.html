@@ -1990,7 +1990,12 @@ header{position:static}}
 <div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- index.html #hdrStory (header button) and #homeStory (Home card) have data-member; 08-account.js hdr() shows them only while an account is logged in.</div></div>
 <div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- Database rule to add under rules: &quot;story&quot;, read for approved accounts and the owner, write for the owner.</div></div>
 <div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- Hosting: netlify.toml + requirements.txt; Netlify builds the main branch of GitHub. Drag and drop is no longer used.</div></div>
-<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- Test: tests/story_ui.js.</div></div><div id="empty" class="empty hide">Nothing matches.</div></main></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- Test: tests/story_ui.js.</div></div>
+<div class="blk item by-pack" data-sec="s-22" style="--lvl:0"><div class="ln"><a class="ref rvl" id="r-454" href="#r-454">Revise#454</a> (Pack, 2026-12-25: &quot;somehow story opened too slow&quot; · &quot;lets remove the login check page. but do not show the tab&quot;) — v6.01.</div></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- Measured on the live site: the first opening took 29 s (login service, then 1 MB from the database without compression), the second 1.2 s.</div></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- src/story.html is now the finished page with its text (about 180 KB compressed): no Firebase, no login check. An inline script shows the wanted page as soon as its section has arrived. robots noindex.</div></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- #hdrStory and #homeStory stay hidden for logged-out visitors (data-member, unchanged).</div></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- story/ in the database is no longer read by the site.</div></div><div id="empty" class="empty hide">Nothing matches.</div></main></div>
 <footer>Made from docs/requirements_v4.md by tools/requirements_html.py — edit the .md, then run python3 build.py.</footer>
 <script>
 (function(){
