@@ -45,12 +45,24 @@
   /** Card size (Pack, Revise#153): a bar of 6 levels — Lv 1 = the old S, Lv 4 = the old M, Lv 6 = the old L, the others in proportion */
   TB.SIZE_CW = [66, 88, 110, 132, 185, 238];
   /** Pack (Revise#207): how many times a character has a flag skill — Initiative by its count; any other flag skill once for the card plus once per effect that gives it */
+  /** The skills of a character as [id, value, gained] rows — Draw / Charge / Bind / Boost one row per instance (Pack, Revise#429);
+      other skills as before (a flag skill given more than once shows more than once, Revise#207). */
+  TB.skillRows = (st, printed, now) => Object.entries(now).flatMap(([k, v]) => {
+    const L = st && st.skillList && st.skillList[k];
+    if (L && L.length) { let own = typeof printed[k] === "number" ? L.indexOf(printed[k]) : printed[k] != null ? 0 : -1; return L.map((n, i) => [k, n, i !== own]); }
+    return Array.from({ length: TB.skillTimes(st, printed, k, v) }, (_, i) => [k, v, printed[k] == null || i > 0]);
+  });
   TB.skillTimes = (st, printed, k, v) => {
     if (!st || typeof v === "number" || (v && typeof v === "object")) return 1;
     if (k === "initiative" && st.initCount > 1) return st.initCount;
     const gained = (st.parts || []).filter(x => x.key === "skill" && x.n === k && x.op !== "remove").length;
     return Math.max(1, (printed && printed[k] != null ? 1 : 0) + gained);
   };
+  /** The site's header (Pack, Revise#436): the table sits in a frame of index.html; a button hides the banner and the tabs above it for a
+      larger field. The page outside does the hiding (it listens for this message); on table.html alone there is no header and no button. */
+  TB.framed = () => { try { return window.parent && window.parent !== window; } catch (e) { return true; } };
+  TB.hdrSync = () => { if (TB.framed()) try { window.parent.postMessage({ aaHeaderHidden: !!TB.ui.hdrHidden }, "*"); } catch (e) { /* */ } };
+  TB.hdrBtnHTML = () => (TB.framed() ? `<button class="btn sm hdrbtn${TB.ui.hdrHidden ? " on" : ""}" data-act="hdrToggle" aria-pressed="${!!TB.ui.hdrHidden}" title="${TB.ui.hdrHidden ? "Show the site menu (banner and tabs) again" : "Hide the site menu (banner and tabs) for a larger field"}">${TB.ui.hdrHidden ? "▾" : "▴"}<span class="bl"> ${TB.ui.hdrHidden ? "Show menu" : "Hide menu"}</span></button>` : "");
   TB.sizeLv = v => Math.min(6, Math.max(1, Math.round(+v) || 1));
   TB.sizeClass = lv => (lv <= 3 ? "S" : lv <= 5 ? "M" : "L");   // the CSS / image rules of the old S / M / L
   TB.applySize = lv => { document.body.dataset.size = TB.sizeClass(lv); document.body.dataset.lv = lv; document.body.style.setProperty("--cw", TB.SIZE_CW[lv - 1] + "px"); document.body.style.setProperty("--cwb", TB.SIZE_CW[lv - 1] + "px"); };   // --cwb: the base for Control · Back (Revise#206)
@@ -71,7 +83,11 @@
     viewLock: false,     // Solo two-deck: true when the player picked a side by hand
     sel: null,           // a selection in progress: {kind: "pay"|"target"|"charge"|"trig", …}
     menu: null, modal: null,
-    payZ: ["S", "M", "L"].includes(store.get("aa4-payz", "L")) ? store.get("aa4-payz", "L") : "L", backZ: ["S", "M", "L"].includes(store.get("aa4-backz", "L")) ? store.get("aa4-backz", "L") : "L", size: TB.sizeLv(store.get("aa4-size3", store.get("aa4-size2", null) ? ({ S: 1, M: 4, L: 6 }[store.get("aa4-size2", "S")] || 4) : 4))   /* default Lv4 (Pack, Revise#304) */, payFold: store.get("aa4-payfold", false), logOpen: store.get("aa4-log", true), handFold: store.get("aa4-handfold", false), handDock: !!store.get("aa4-handdock", false), handZ: ["S", "M", "L"].includes(store.get("aa4-handz", "L")) ? store.get("aa4-handz", "L") : "L", handBig: store.get("aa4-handbig", false), chargeFold: store.get("aa4-chargefold", true),
+    payZ: ["S", "M", "L"].includes(store.get("aa4-payz", "L")) ? store.get("aa4-payz", "L") : "L", backZ: ["S", "M", "L"].includes(store.get("aa4-backz", "L")) ? store.get("aa4-backz", "L") : "L", size: TB.sizeLv(store.get("aa4-size3", store.get("aa4-size2", null) ? ({ S: 1, M: 4, L: 6 }[store.get("aa4-size2", "S")] || 4) : 4))   /* default Lv4 (Pack, Revise#304) */, payFold: store.get("aa4-payfold", false), logOpen: store.get("aa4-log", true), handFold: store.get("aa4-handfold", false), handDock: !!store.get("aa4-handdock", false),
+    // hand style (Pack, Revise#437): pinned to the screen or to the field; at the bottom, or a side bar on the left / right; see-through
+    handPin: store.get("aa4-handpin", "screen") === "field" ? "field" : "screen", handSide: ["left", "right"].includes(store.get("aa4-handside", "bottom")) ? store.get("aa4-handside", "bottom") : "bottom",
+    handAlpha: Math.min(100, Math.max(20, +store.get("aa4-handalpha", 100) || 100)), handStyleOpen: false,
+    hdrHidden: !!store.get("aa4-hdrhide", false),   // the site's header (banner and tabs) hidden while the table is in the site's frame (Pack, Revise#436) handZ: ["S", "M", "L"].includes(store.get("aa4-handz", "L")) ? store.get("aa4-handz", "L") : "L", handBig: store.get("aa4-handbig", false), chargeFold: store.get("aa4-chargefold", true),
     colors: store.get("aa4-colors", { me: "#9cc8ff", opp: "#ff9fae", seats: {} }),
     name: store.get("aa-pname", "") || "Player",
   };
@@ -113,6 +129,87 @@
     return { send, close: () => ref.off() };
   }
   TB.onlineReady = () => !!(window.AA_FIREBASE && window.AA_FIREBASE.databaseURL);
+
+  /* ---------- Open rooms: matchmaking (Pack, Revise#438) ----------
+     Every online room is public: while it waits for players it is listed at open/<code> = {name, seats, joined, at} in the
+     Realtime Database, and every lobby shows that list with a Join button. The room's creator keeps the record: it is written
+     when the room opens, updated when somebody joins, and removed when the room is full, the game starts, the creator leaves
+     or loses the connection (onDisconnect). A record older than 2 hours is not shown. "Quick match" joins the room that has
+     waited longest, or opens a room when there is none. */
+  const MATCH_MAX_AGE = 2 * 60 * 60 * 1000;
+  const MATCH_MAX_AGE_PLAY = 6 * 60 * 60 * 1000, MATCH_SHOWN = 5;   // a game in play stays longer; the list shows the 5 latest rooms (Revise#444)
+  TB.match = { rooms: [], state: "off", ref: null, mine: null, mineJoined: 0 };   // state: off | loading | on | error (text in .err)
+  const matchDb = async () => { await loadFirebase(); if (!firebase.apps.length) firebase.initializeApp(window.AA_FIREBASE); return firebase.database(); };
+  /** Every listed room that is not too old, the latest created first (Pack, Revise#444). open: a player can still join. */
+  TB.matchAll = () => { const now = Date.now() + (TB.match.offset || 0);   // the database's clock: a device clock that is wrong hid every room
+    return TB.match.rooms.filter(r => now - r.at < (r.st === "play" ? MATCH_MAX_AGE_PLAY : MATCH_MAX_AGE) && r.at - now < 10 * 60 * 1000).sort((a, b) => b.at - a.at); };
+  TB.matchList = () => TB.matchAll().slice(0, MATCH_SHOWN);
+  TB.matchWatch = () => {
+    const M = TB.match;
+    if (M.state !== "off" || !TB.onlineReady()) return;
+    M.state = "loading";
+    matchDb().then(db => {
+      M.ref = db.ref("open").orderByChild("at").limitToLast(40);
+      db.ref(".info/serverTimeOffset").on("value", snap => { M.offset = +snap.val() || 0; TB.matchPaint(); });
+      M.ref.on("value", snap => {
+        const v = snap.val() || {};
+        M.rooms = Object.keys(v).filter(k => /^4[A-Z0-9]{5}$/.test(k) && v[k] && typeof v[k] === "object").map(k => ({ code: k, name: String(v[k].name || "Player").slice(0, 20), seats: Math.min(4, Math.max(2, +v[k].seats || 2)), joined: Math.max(1, +v[k].joined || 1), at: +v[k].at || 0, st: v[k].st === "play" ? "play" : "lobby" })).map(r => Object.assign(r, { open: r.st === "lobby" && r.joined < r.seats }));
+        M.state = "on"; M.err = ""; TB.matchPaint();
+      }, err => { M.state = "error"; M.err = String((err && (err.code || err.message)) || err); TB.matchPaint(); });
+    }).catch(err => { M.state = "error"; M.err = String((err && err.message) || err); TB.matchPaint(); });
+  };
+  /** Only the list is redrawn, so a name or a deck list being typed in the lobby is not disturbed. */
+  TB.matchPaint = () => { const el = TB.$("openRooms"); if (el && TB.openRoomsHTML) el.innerHTML = TB.openRoomsHTML(); };
+  setInterval(() => { if (TB.$("openRooms")) TB.matchPaint(); }, 30000);   // the "… min ago" and the 2-hour limit
+  /** The creator's side: keep open/<code> in step with the room (called after every render). */
+  TB.matchSync = () => {
+    const M = TB.match, S = ui.log && ui.log.state;
+    // Revise#444: the room stays listed while it is full or in play, so anyone can come in as a viewer; it leaves the list when the game is over or its creator leaves
+    const want = ui.kind === "online" && ui.ready && S && S.mode === "online" && ["lobby", "mulligan", "play"].includes(S.stage) && S.creator === ui.cid && !ui.replay;
+    if (!want) { if (M.mine) TB.matchDrop(); return; }
+    const joined = S.players.length, code = ui.room, st = S.stage === "lobby" ? "lobby" : "play";
+    if (M.mine === code && M.mineJoined === joined && M.mineSt === st) return;
+    if (M.mine !== code) {   // "at" is when the room was created: kept over a reload so the list's order does not change
+      const kept = store.get("aa4-room-at", null);
+      M.mineAt = kept && kept.code === code && +kept.at ? +kept.at : Date.now() + (M.offset || 0);
+      store.set("aa4-room-at", { code, at: M.mineAt });
+    }
+    M.mine = code; M.mineJoined = joined; M.mineSt = st; M.mineName = String((S.players[0] && S.players[0].name) || ui.name || "Player").slice(0, 20); M.mineSeats = S.seatsWanted;
+    matchPublish();
+  };
+  /* The whole record is written every time (Revise#442): after a refused write (the rule was not published yet) it is tried
+     again every 20 s, and after the connection comes back it is written again — the database removes it when the connection
+     drops (onDisconnect), which happens whenever a phone sleeps or a tab is put aside, and it used to stay off the list. */
+  function matchPublish() {
+    const M = TB.match, code = M.mine; if (!code) return;
+    clearTimeout(M.retry);
+    matchDb().then(db => {
+      if (M.mine !== code) return;
+      if (!M.conn) {
+        M.conn = db.ref(".info/connected");
+        M.conn.on("value", snap => { const up = snap.val() === true; if (up && M.wasDown && M.mine) matchPublish(); M.wasDown = !up; });
+      }
+      const r = db.ref("open/" + code);
+      r.onDisconnect().remove();
+      return r.set({ name: M.mineName, seats: M.mineSeats, joined: M.mineJoined, at: M.mineAt, st: M.mineSt }).then(() => { if (M.mine !== code) return; const was = M.pub; M.pub = "ok"; M.pubErr = ""; if (was !== "ok") TB.render(); });
+    }).catch(err => {
+      if (M.mine !== code) return;
+      const was = M.pub + M.pubErr; M.pub = "err"; M.pubErr = String((err && (err.code || err.message)) || err);
+      M.retry = setTimeout(matchPublish, 20000);
+      if (was !== M.pub + M.pubErr) TB.render();
+    });
+  }
+  TB.matchDrop = () => {
+    const M = TB.match, code = M.mine; if (!code) return;
+    M.mine = null; M.mineJoined = 0; M.mineSt = ""; M.pub = ""; M.pubErr = ""; clearTimeout(M.retry);
+    matchDb().then(db => { const r = db.ref("open/" + code); r.onDisconnect().cancel(); return r.remove(); }).catch(() => { /* the 2-hour limit hides it */ });
+  };
+  /** Quick match: the open room that has waited longest; none → a room of your own (2 players). */
+  TB.quickMatch = opts => {
+    const r = TB.matchAll().filter(x => x.open).pop();   // the open room that has waited longest
+    if (r) return TB.join(r.code, opts);
+    TB.start(Object.assign({}, opts, { mode: "online", seats: 2 }));
+  };
   /* Solo games into the log (Pack, Revise#309): a Solo game that ends is copied once to the online database as
      rooms/SOLO-xxxx (two decks) or rooms/SOLOBOT-xxxx (vs Bot, seat 2 = the bot), so "Download rooms (for the bot)"
      includes it and tools/bot_learn.js learns from its winner. The entries get push keys in their order (undo / redo
@@ -295,6 +392,7 @@
   TB.leave = quiet => {
     if (ui.replay) { const R0 = ui.replay; ui.replay = null; if (R0.live && R0.live.transport) R0.live.transport.close(); }
     if (ui.transport) ui.transport.close();
+    if (TB.match.mine) TB.matchDrop();   // my open room leaves the list (Revise#438)
     Object.assign(ui, { transport: null, room: "", kind: "", entries: [], log: null, sel: null, menu: null, modal: null });
     if (!quiet) { history.replaceState(null, "", location.pathname + location.search); TB.render(); }
   };
@@ -353,6 +451,7 @@
       const S = ui.log.state;
       if (AA4.seatsOfCid(S, ui.cid).length || S.spectators[ui.cid]) return;
       if (!S.mode) { ui.error = `Room ${code} was not found (or is not open yet). Check the code.`; TB.leave(true); TB.render(); return; }
+      if (opts.watch) { TB.send({ t: "watch", name }); TB.toast("You joined as a viewer"); return; }   // Rooms → Viewer (Pack, Revise#444): no deck is needed
       const open = S.stage === "lobby" && S.players.length < S.seatsWanted;
       if (open && d.keys.length) { TB.send({ t: "join", name, deckName: d.name, deck: d.keys, sleeve: d.sleeve, avatar: TB.avatarValue(d.keys) }); return; }
       if (open && !d.keys.length) {   // Pack: joining from another device with no deck in the slot used to make you a silent spectator
@@ -392,6 +491,7 @@
 
   /* ---------- start-up ---------- */
   addEventListener("DOMContentLoaded", () => {
+    TB.hdrSync();   // the site's header as it was left (Revise#436)
     const code = location.hash.slice(1).toUpperCase();
     if (/^(TEST-[A-Z0-9]{4}|4[A-Z0-9]{5})$/.test(code)) TB.join(code, { slot: store.get("aa4-slot", store.get("aa-slot", 0) | 0), name: ui.name });
     TB.render();

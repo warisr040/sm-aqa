@@ -54,7 +54,8 @@
     const needStats = sel.atOnly || sel.atMentalBase != null || sel.stackMax != null || sel.shareIconSelf || sel.noSkill || sel.powerNeSelf || sel.icons || sel.faction || sel.notFactionCh || sel.name || sel.names || sel.capSign || sel.paidTop || sel.anyName || sel.nameHas || sel.named != null || sel.broken != null || sel.stat || sel.aggressive != null || sel.skill || sel.atMental != null;
     if (needStats) {
       const st = AA4.charStats(S, db, chId);
-      if (sel.icons && !(sel.icons === "@effIcon" ? [S.effIcon] : sel.icons).some(i => st.icons.includes(i))) return false;   // "@effIcon": "指定した分類を持つ" (Revise#287)
+      if (sel.icons === "@effIcon" && AA4._anyIcon) { if (!st.icons.length) return false; }   // before the class is named (the declaration is being checked): any character with a class (Revise#431)
+      else if (sel.icons && !(sel.icons === "@effIcon" ? [S.effIcon] : sel.icons).some(i => st.icons.includes(i))) return false;   // "@effIcon": "指定した分類を持つ" (Revise#287)
       if (sel.atMentalBase != null && !!((db.card(S.cards[AA4.topOf(ch)].key) || {}).atMental) !== sel.atMentalBase) return false;   // "本来精神攻撃力を持つ": the printed card (A4-03 0448, Revise#287)
       if (sel.faction && ![].concat(sel.faction).includes(st.faction)) return false;
       if (sel.notFactionCh && st.faction === sel.notFactionCh) return false;   // "WIZ-DOMのファクターを持たないキャラクター" (0679, Revise#358)
@@ -78,6 +79,7 @@
     }
     const X = n => (n === "X" ? +ctx.x || 0 : n);
     if (sel.power && !cmp(ch.power.length, sel.power.op, X(sel.power.n))) return false;
+    if (sel.btMin != null && !(AA4.breakthroughCount(S, db, chId) >= sel.btMin)) return false;   // "ブレイクスルーを3つ以上持つ" (A4-03 0544, Revise#448)
     if (sel.attackingYou && !(S.battle && S.battle.attacker === chId && S.battle.target && S.battle.target.seat === ctx.seat)) return false;
     if (sel.hasEffect && !AA4.effectsOf(S, db, chId, AA4.topOf(ch)).length) return false;
     if (sel.tag && !(AA4.cardInfo(S, db, AA4.topOf(ch)).tags || []).includes(sel.tag) && !S.modifiers.some(m => m.key === "token" && m.to && m.to.ch === chId && m.value && (m.value.tags || []).includes(sel.tag))) return false;   // a token with that tag (EX850, Revise#356)   // "武蔵を持つ"
@@ -91,7 +93,7 @@
     if (sel.hasPower && !ch.power.length) return false;
     if (sel.tokenName && AA4.charStats(S, db, chId).tokenName !== sel.tokenName) return false;   // "アストラル" …
     if (sel.notMineAggressiveCtl && ch.owner === ctx.seat && AA4.isControlled(ch) && AA4.charStats(S, db, chId).skills.aggressive) return false;   // "▼を持つあなたの支配キャラクター以外の"
-    if (sel.skillOrEffect) { const st = AA4.charStats(S, db, chId); if (!Object.keys(st.skills).length && !AA4.effectsOf(S, db, chId, AA4.topOf(ch)).length) return false; }   // "スキルまたはエフェクトを持つ"
+    if (sel.skillOrEffect) { const st = AA4.charStats(S, db, chId); if (!Object.keys(st.skills).length && !AA4.effectsOf(S, db, chId, AA4.topOf(ch)).length && !ch.perm.some(id => S.cards[id] && S.cards[id].key && AA4.effectsOf(S, db, chId, id).length)) return false; }   // the effects of its Permanent cards are its effects too (Revise#433)   // "スキルまたはエフェクトを持つ"
     if (sel.nameInDiscard) { const jp = (db.card(S.cards[AA4.topOf(ch)].key) || {}).jp; if (!S.players.some(p => p.zones.discard.some(id => (db.card(S.cards[id].key) || {}).jp === jp))) return false; }   // A3-20 2837 (Revise#165)
     if (sel.nameInDamage) { const jp = (db.card(S.cards[AA4.topOf(ch)].key) || {}).jp; if (!S.players.some(p => p.zones.damage.some(id => (db.card(S.cards[id].key) || {}).jp === jp))) return false; }   // "ダメージ置き場に置かれているカードと同じ名称の"
     if (sel.noSharedIcon && ctx.self && S.chars[ctx.self]) { const mine = AA4.charStats(S, db, ctx.self).icons; if (AA4.charStats(S, db, chId).icons.some(i => mine.includes(i))) return false; }   // "同じ分類を一種類以上持つキャラクター以外"
@@ -152,6 +154,7 @@
       && (!u.costMaxPower || (ctx.effect ? +ctx.x || 0 : typeof src.cost === "number" ? src.cost : +ctx.x || 0) <= S.chars[chId].power.length)
       && (!u.costMaxSrcPower || (u.srcCh && S.chars[u.srcCh] && (ctx.effect ? +ctx.x || 0 : typeof src.cost === "number" ? src.cost : +ctx.x || 0) <= S.chars[u.srcCh].power.length))   // 不動明王 (Revise#142): "≪あなたの支配キャラクター全て≫は、このキャラクターのパワー以下のコストの…"
       && (!u.notSelfEffect || !(ctx.effect && by === chId))
+      && (!u.soft || ctx.item || ctx.area)   // soft (Revise#440): the card may be declared on it; when it takes effect (ctx.item) it does nothing to it
       && (!u.exceptCardId || ctx.card !== u.exceptCardId)   // "このカード以外のファストカード…の効果を受けない" (Revise#166)
       && (!u.exceptName || !(by && AA4.charStats(S, db, by).name === u.exceptName)))) return false;   // "“芦屋 道満”以外のエフェクトの効果を受けない" (Revise#143)   // "このキャラクター以外のエフェクトの効果を受けない" (Revise#142)   // "…このキャラクターのパワー以下のコストの…の効果を受けない" (Revise#109)   // "…Fのファストカード / …キャラクターのエフェクトの効果を受けない"
     return true;
@@ -262,6 +265,12 @@
   AA4.checkCond = (S, db, cond, ctx = {}) => {
     if (!cond) return true;
     if (cond.seBelowX) { const q = cond.seBelowX; return !!S.chars[q.ch] && (+AA4.charStats(S, db, q.ch).se || 0) < AA4.xOf(S, db, q.x, { seat: q.seat }); }   // A3-25 3691 (Revise#395)
+    if (cond.normalTurn) return !S.turn.isExtra;   // "通常のターン中の場合" (EX918, Revise#450)
+    if (cond.allFactions) return AA4.allFactionsOnField(S, db);   // "場に全ての勢力のキャラクターがいる場合" (A3-20 2763, Revise#449)
+    if (cond.ownLasting) {   // "あなたの、効果を発揮している「世界」の枚数" (A3-25 3693, Revise#448): the source's owner has n or more cards of that name in effect in the Special Area
+      const seat = ctx.src && ctx.src.seat != null ? ctx.src.seat : ctx.seat, q = cond.ownLasting;
+      return Object.values(S.cards).filter(c => c.owner === seat && c.place.z === "special" && (db.card(c.key) || {}).jp === q.jp && S.modifiers.some(m => m.src && m.src.card === c.id)).length >= q.n;
+    }
     if (cond.all) return cond.all.every(c => AA4.checkCond(S, db, c, ctx));
     if (cond.any) return cond.any.some(c => AA4.checkCond(S, db, c, ctx));
     const self = ctx.ch || (ctx.src && ctx.src.ch);

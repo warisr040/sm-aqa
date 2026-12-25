@@ -1,0 +1,7 @@
+# Netlify builds the site from this repository (Revise#453): every change of the main branch is built and put live.
+[build]
+  command = "python3 build.py"
+  publish = "dist/aquarian-age-helper"
+
+[build.environment]
+  PYTHON_VERSION = "3.13"

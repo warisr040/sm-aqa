@@ -178,6 +178,7 @@
     return `<div class="modal card-details"><div class="mh">${esc(TB.EN(inf))} <span class="muted">${esc(inf.en ? inf.jp : "")}</span></div><div class="cd">
       <img src="${TB.img(inf.fid, 400)}" onerror="this.src='${TB.img2(inf.fid, 400)}'" alt="">
       <div><div>${esc(inf.type)} · ${esc(inf.faction || "")} · ${esc(c.key)}</div>
+      ${inf.sameAs ? (o => `<div class="sameas" id="sameAsNote"><b>Played as “${esc(o ? TB.EN(o) : inf.sameAsJp)}”</b> (${esc(inf.sameAs)}). By its first line, this card is that card for everyone but its own Aquarian Age personality — so the skills, effects and abilities used on the table are that card's, not the text printed below.</div>`)(db.card(inf.sameAs)) : ""}
       <div class="muted">Printed: Factor ${esc(p.fa || "–")} · Cost ${esc(p.co || "–")} · Mental ${esc(p.se || "–")} · Attack ${esc(p.at || "–")} · Defense ${esc(p.de || "–")}</div>
       ${cur}${stack}
       ${inf.textEn ? `<pre class="txt en">${esc(inf.textEn)}</pre>` : ""}<pre class="txt jp">${esc(inf.text || "")}</pre>
@@ -224,7 +225,7 @@
     // Skills: now (printed ones that were removed are struck through; gained ones are marked)
     const printed = (inf.skills) || {}, now = st ? st.skills : printed;
     const nm = (k, v) => typeof v === "number" ? skTxt(k, v) : (AA4.SKILLS[k] ? AA4.SKILLS[k].en : k) + (v && v.factions ? " " + [].concat(v.factions, v.icons || []).join("/") : "");
-    const chips = Object.entries(now).flatMap(([k, v]) => Array.from({ length: TB.skillTimes(st, printed, k, v) }, (_, i) => `<span class="chip${printed[k] == null || i > 0 ? " gain" : ""}" title="${esc(AA4.SKILLS[k] ? AA4.SKILLS[k].jp : k)}">${esc(nm(k, v))}${printed[k] == null || i > 0 ? " <i>gained</i>" : ""}</span>`))   // a skill given more than once shows more than once (Pack, Revise#207)
+    const chips = TB.skillRows(st, printed, now).map(([k, v, gained]) => `<span class="chip${gained ? " gain" : ""}" title="${esc(AA4.SKILLS[k] ? AA4.SKILLS[k].jp : k)}">${esc(nm(k, v))}${gained ? " <i>gained</i>" : ""}</span>`)   // a skill given more than once shows more than once (Pack, Revise#207)
       .concat(Object.keys(printed).filter(k => st && now[k] == null).map(k => `<span class="chip off" title="removed / negated">${esc(nm(k, printed[k]))}</span>`));
     out.push(box("cur-skill", st && st.negated.skills ? "Skills — negated" : "Skills", chips.join("") || ""));
     void skillsTxt;
@@ -289,8 +290,18 @@
       + `<div class="bhrow dpto"><span class="muted">${m.deckPick.length} chosen →</span><button class="btn sm pri" data-act="dpTo" data-z="hand">To hand</button><button class="btn sm" data-act="dpTo" data-z="damage">To Damage Pile</button><button class="btn sm" data-act="dpTo" data-z="discard">To Discard Pile</button></div>` : "";
     const hand = m.pile === "hand", seen = hand ? list.filter(id => R.V.cards[id] && R.V.cards[id].key) : [];
     const cards = hand ? (seen.length ? `<div class="muted">${seen.length === list.length ? "Every card of this hand is open to you" : `${seen.length} of ${list.length} cards are open to you`} · click a card for its details</div><div class="opts cards">${seen.map(id => `<button class="cs" data-act="showc" data-id="${id}" data-back="hand">${TB.face(id, "opt")}</button>`).join("")}</div>${list.length > seen.length ? `<div class="muted">${list.length - seen.length} hidden</div>` : ""}` : `<div class="muted">${list.length} cards (hidden) — you see this hand only while a card shows it (e.g. “…手札全てをプレイヤー全てに見せてプレイする”)</div>`)
-      : deckIds ? pickBox : m.pile === "deck" ? `<div class="muted">${list.length} cards (hidden)</div>` : `<div class="muted">Newest first · click a card for its details${mine && list.some(id => usable(R, id)) ? " · ⚡ = you can use it from here now" : ""}</div><div class="opts cards">${list.map(id => usable(R, id) && mine ? `<button class="cs pileuse" data-act="pileUse" data-id="${id}" title="Use this card from the ${m.pile === "damage" ? "Damage" : "Discard"} Pile">${TB.face(id, "opt")}<span class="pu">⚡ Use</span></button>` : `<button class="cs" data-act="showc" data-id="${id}" data-back="${m.pile}">${TB.face(id, "opt")}</button>`).join("") || `<span class="muted">Empty</span>`}</div>`;
-    return `<div class="modal"><div class="mh">${esc(p.name)} · ${esc({ deck: "Deck", damage: "Damage Pile", discard: "Discard Pile", removed: "Removed from the game", hand: "Hand" }[m.pile])} (${list.length})</div>${cards}<div class="mf">${tools}<button class="btn" data-act="close">Close</button></div></div>`;
+      : deckIds ? pickBox : m.pile === "deck" ? `<div class="muted">${list.length} cards (hidden)</div>` : `<div class="muted">Newest first · click a card for its details${mine && list.some(id => usable(R, id)) ? " · ⚡ = you can use it from here now" : ""}${list.some(id => R.tgt.has("card:" + id)) ? " · <b>blue border = click to choose that card</b>" : ""}</div><div class="opts cards">${list.map(id => usable(R, id) && mine ? `<button class="cs pileuse" data-act="pileUse" data-id="${id}" title="Use this card from the ${m.pile === "damage" ? "Damage" : "Discard"} Pile">${TB.face(id, "opt")}<span class="pu">⚡ Use</span></button>` : R.tgt.has("card:" + id) ? `<button class="cs piletgt" data-act="pileTarget" data-id="${id}" title="Choose this card">${TB.face(id, "opt")}<span class="pu">Choose</span></button>` : `<button class="cs" data-act="showc" data-id="${id}" data-back="${m.pile}">${TB.face(id, "opt")}</button>`).join("") || `<span class="muted">Empty</span>`}</div>`;
+    // 世界 ×4 (Pack, Revise#449): "click your own deck, see its contents and pick one WIZ-DOM card a turn; it is used at once".
+    // The whole deck is shown by card name (not in deck order — the order stays unknown); the cards that can be declared now have "Use".
+    let deckUse = "";
+    if (mine && m.pile === "deck" && play && AA4.deckPlayOn(R.S, db, m.seat)) {
+      const ids = R.S.players[m.seat].zones.deck.slice().sort((x, y) => (R.S.cards[x].key < R.S.cards[y].key ? -1 : R.S.cards[x].key > R.S.cards[y].key ? 1 : 0)), first = new Map();
+      for (const id of ids) if (!first.has(R.S.cards[id].key)) first.set(R.S.cards[id].key, id);
+      const useId = id => { const f = first.get(R.S.cards[id].key); return usable(R, f) ? f : null; };
+      deckUse = `<div class="deckuse" id="deckUse"><div class="rl">World — one WIZ-DOM card of your deck this turn</div><div class="muted">Your deck by card name (not in deck order). Click a card marked ⚡ Use to declare it now, as if it were in your hand; the deck is shuffled after.${ids.some(id => useId(id)) ? "" : " No card of it can be declared at this moment."}</div>`
+        + `<div class="opts cards">${ids.map(id => { const u = useId(id); return u ? `<button class="cs pileuse" data-act="pileUse" data-id="${u}" title="Declare this card from your deck (World)">${TB.faceKey(R.S.cards[id].key, "opt")}<span class="pu">⚡ Use</span></button>` : `<button class="cs" disabled>${TB.faceKey(R.S.cards[id].key, "opt")}</button>`; }).join("")}</div></div>`;
+    }
+    return `<div class="modal"><div class="mh">${esc(p.name)} · ${esc({ deck: "Deck", damage: "Damage Pile", discard: "Discard Pile", removed: "Removed from the game", hand: "Hand" }[m.pile])} (${list.length})</div>${deckUse}${cards}<div class="mf">${tools}<button class="btn" data-act="close">Close</button></div></div>`;
   }
 
   /* ---------- field effects by hand / colours ---------- */
@@ -335,6 +346,9 @@
     botPause: () => { TB.ui.botPaused = !TB.ui.botPaused; TB.render(); }, botSpeed: el => { TB.ui.botSpeed = +el.dataset.speed || 1; TB.render(); },   // Revise#308 resume: () => TB.resumeSolo(),
     create: () => TB.start(lobbyOpts("online")), createTest: () => TB.start(Object.assign(lobbyOpts("online"), { test: true })),
     joinCode: () => TB.join(TB.$("lCode").value, lobbyOpts("join")),
+    joinOpen: el => TB.join(el.dataset.code, lobbyOpts("join")),
+    watchOpen: el => TB.join(el.dataset.code, Object.assign(lobbyOpts("join"), { watch: true })),   // Rooms → Viewer (Pack, Revise#444)   // an open room from the list (Pack, Revise#438)
+    quickMatch: () => TB.quickMatch(lobbyOpts("online")),
     invite: () => {   // inside the main site (8. Game Table): a link to that tab; on its own: table.html#CODE
       let url;
       try { url = window.parent !== window ? window.parent.location.href.split("#")[0] + "#table/" + ui.room : location.href.split("#")[0] + "#" + ui.room; } catch (e) { url = location.href.split("#")[0] + "#" + ui.room; }
@@ -384,6 +398,9 @@
       if (order.every((id, k) => id === ids[k])) { TB.toast("The hand is already sorted"); return; }
       send({ t: "sortHand", order });
     },
+    // a card inside a pile that may be chosen now (blue): the click chooses it — it used to open the card's details, so a target
+    // in the Damage / Discard Pile could not be chosen at all (Revise#448, the report on コール・スピリット)
+    pileTarget: el => { ui.modal = null; pickTarget("card:" + el.dataset.id); },
     showc: el => { const m = ui.modal || {}; ui.modal = { kind: "card", id: el.dataset.id, ch: (AA4.charOfCard(S(), el.dataset.id) || {}).id || null, back: el.dataset.back ? { pile: el.dataset.back, seat: m.seat } : m.back || null }; rerender(); },
     bhPwPick: el => { const m = ui.modal, p = m.pwPick || (m.pwPick = []), i = p.indexOf(el.dataset.id); if (i >= 0) p.splice(i, 1); else p.push(el.dataset.id); rerender(); },
     bhPwAll: () => { const m = ui.modal, s = S(), chId = m.ch || (AA4.charOfCard(s, m.id) || {}).id, all = s.chars[chId].power; m.pwPick = (m.pwPick || []).length === all.length ? [] : all.slice(); rerender(); },
@@ -442,6 +459,10 @@
     choose: el => { const d = S().decisions.find(x => TB.mySeats().includes(x.seat)); TB.send({ t: "choose", decision: d.id, seat: d.seat, pick: JSON.parse(el.dataset.pick) }); },
     dconfirm: () => { const d = S().decisions.find(x => TB.mySeats().includes(x.seat)); TB.send({ t: "choose", decision: d.id, seat: d.seat, pick: (ui.dpick && ui.dpick.id === d.id ? ui.dpick.list : []).slice() }); ui.dpick = null; },
     takeControl: el => { const S0 = S(); if (el.disabled || ui.tookAt === S0.lastTs) return; el.disabled = true; ui.tookAt = S0.lastTs; TB.send({ t: "takeControl", seat: +el.dataset.seat }); rerender(); },   // once only: disabled at once, no double click (Revise#117 / #128)
+    handStyle: () => { ui.handStyleOpen = !ui.handStyleOpen; rerender(); },   // hand style (Pack, Revise#437)
+    handPin: el => { ui.handPin = el.dataset.v === "field" ? "field" : "screen"; TB.store.set("aa4-handpin", ui.handPin); rerender(); },
+    handSide: el => { ui.handSide = ["left", "right"].includes(el.dataset.v) ? el.dataset.v : "bottom"; TB.store.set("aa4-handside", ui.handSide); rerender(); },
+    hdrToggle: () => { ui.hdrHidden = !ui.hdrHidden; TB.store.set("aa4-hdrhide", ui.hdrHidden); TB.hdrSync(); rerender(); },   // the site's header (Pack, Revise#436)
     handDock: () => { ui.handDock = !ui.handDock; TB.store.set("aa4-handdock", ui.handDock); rerender(); },   // fixed hand position: at the bottom of the field (Pack, Revise#371)
     handBig: () => { ui.handBig = !ui.handBig; TB.store.set("aa4-handbig", ui.handBig); rerender(); },   // expand the hand: every card at once (Revise#121)
     undo: () => TB.undo(), redo: () => TB.redo(), undoYes: () => TB.undoAnswer(true), undoNo: () => TB.undoAnswer(false),
@@ -488,7 +509,8 @@
       const ch = AA4.charOfCard(s, id), st = ch ? AA4.charStats(s, db, ch.id) : null, pl = c.place || {};
       const game = { mode: ui.replay ? "replay" : ui.kind || "", turn: s.turn ? s.turn.number : null, phase: s.turn ? s.turn.phase : "", viewer: (s.players[me()] || {}).name || "",
         place: [pl.z, pl.role, c.owner != null && s.players[c.owner] ? "owner " + s.players[c.owner].name : ""].filter(Boolean).join(" "),
-        stats: st ? `${st.se}/${AA4.atkText ? AA4.atkText(st) : st.at}/${st.de} power ${ch.power.length}${ch.perm.length ? " perm " + ch.perm.length : ""}` : "" };
+        stats: st ? `${st.se}/${AA4.atkText ? AA4.atkText(st) : st.at}/${st.de} power ${ch.power.length}${ch.perm.length ? " perm " + ch.perm.length : ""}` : "" ,
+        room: ui.kind === "online" && ui.room ? `${ui.room} · log entry ${ui.log && ui.log.entries ? ui.log.entries.length : (s.version || 0)}` : "" };   // Revise#450: an online report names its room, so the game can be replayed from the room's log
       AAReport.open({ page: "table", card: { key: c.key, jp: inf.jp || "", en: inf.en || "", type: inf.type || "", status: inf.status || "" }, game });
     },   // a tap outside a pop-up (Revise#290)
     fieldAdd: () => { ui.modal = { kind: "field" }; rerender(); },
@@ -607,6 +629,9 @@
       TB.store.set("aa4-avatar-up", d); TB.store.set("aa4-avatar", "up"); TB.toast("Player image uploaded"); rerender();
     }).catch(() => TB.toast("This image can't be used — try a JPEG or PNG photo"));
   });
+  document.addEventListener("input", ev => { if (ev.target.id !== "handAlpha") return;   // see-through, live (Pack, Revise#437)
+    ui.handAlpha = Math.min(100, Math.max(20, +ev.target.value || 100)); TB.store.set("aa4-handalpha", ui.handAlpha);
+    const h = TB.$("hand"), v = TB.$("handAlphaV"); if (h) h.style.setProperty("--ha", ui.handAlpha / 100); if (v) v.textContent = ui.handAlpha + "%"; });
   document.addEventListener("change", ev => { if (ev.target.id !== "handZ") return; ui.handZ = ["S", "M", "L"][+ev.target.value] || "L"; TB.store.set("aa4-handz", ui.handZ); TB.render(); });   // hand card size, as Control · Back (Pack, Revise#373)
   document.addEventListener("change", ev => { if (ev.target.id !== "backZ") return; ui.backZ = ["S", "M", "L"][+ev.target.value] || "L"; TB.store.set("aa4-backz", ui.backZ); TB.render(); });   // Control · Back size (Revise#206)
   document.addEventListener("change", ev => { if (ev.target.id !== "sizeBar" && ev.target.id !== "sizeTop") return; ui.size = TB.sizeLv(ev.target.value); TB.store.set("aa4-size3", ui.size); TB.render(); });
@@ -767,7 +792,7 @@
   // hand panel: drag by its title on a computer
   document.addEventListener("pointerdown", ev => {
     const h = ev.target.closest("#handHead");
-    if (!h || ev.target.closest("button") || innerWidth <= 900 || ui.handDock) return;
+    if (!h || ev.target.closest("button, input, .hstyle") || innerWidth <= 900 || ui.handDock || ui.handPin === "field" || ui.handSide !== "bottom") return;
     const box = TB.$("hand").getBoundingClientRect(), dx = ev.clientX - box.left, dy = ev.clientY - box.top;
     const move = e => { ui.handPos = { x: Math.max(0, Math.min(innerWidth - 120, e.clientX - dx)), y: Math.max(0, Math.min(innerHeight - 40, e.clientY - dy)) }; Object.assign(TB.$("hand").style, { left: ui.handPos.x + "px", top: ui.handPos.y + "px", bottom: "auto", transform: "none" }); };
     const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };

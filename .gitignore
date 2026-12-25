@@ -1,0 +1,17 @@
+# build output (python3 build.py makes it again)
+dist/
+
+# Python / Node leftovers
+__pycache__/
+*.pyc
+node_modules/
+
+# card pictures made by tools/img_site/make_images.py (deployed to Cloudflare Pages, not kept in git)
+tools/img_site/aqa-img/
+
+# the story text: for logged-in players only, so never in this public repository (it is uploaded to the database)
+story-content.json
+
+# local files
+.DS_Store
+Thumbs.db

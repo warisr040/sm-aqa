@@ -60,6 +60,16 @@ function bindShellEvents() {
     document.querySelectorAll("[data-cltab]").forEach(x => x.setAttribute("aria-selected", x === b));
     $("clChanges").hidden = bugs; $("clBugs").hidden = !bugs;
   }));
+  // Bug reports → My reports (Pack, Revise#447): the tickets whose reporter is the account logged in on this device
+  const tkApply = mode => {
+    const me = window.AAReport && AAReport.reporterId ? AAReport.reporterId() : "", mine = mode === "mine";
+    let n = 0;
+    document.querySelectorAll("#tkList .tk").forEach(a => { const show = !mine || (!!me && a.dataset.by === me); a.hidden = !show; if (show) n++; });
+    document.querySelectorAll("[data-tkflt]").forEach(x => x.setAttribute("aria-pressed", x.dataset.tkflt === mode));
+    $("tkFltNote").textContent = !mine ? "" : !me ? "Log in to see your own reports. A report is linked to you when you send it while logged in."
+      : n ? `${n} ticket${n === 1 ? "" : "s"} from your reports (ID ${me}).` : `No ticket from ID ${me} yet. A report shows here after it gets a ticket; reports sent before v5.83, or while logged out, have no reporter.`;
+  };
+  document.querySelectorAll("[data-tkflt]").forEach(b => b.addEventListener("click", () => tkApply(b.dataset.tkflt)));
   if ($("openReports")) $("openReports").onclick = () => window.AAReport && AAReport.list();   // Revise#295
   if ($("openRooms")) $("openRooms").onclick = () => window.AAReport && AAReport.rooms();   // Revise#301
   if ($("openCampaign")) $("openCampaign").onclick = () => window.AACampaign && AACampaign.manage();   // Revise#379
@@ -70,6 +80,10 @@ function bindShellEvents() {
     e.preventDefault(); scrollToEl(document.querySelector(a.getAttribute("href")));
   }));
   addEventListener("hashchange", () => setTab(location.hash.slice(1)));
+  // Home → Contact us (Pack, Revise#441): the Report form without a card; it is saved with the card reports
+  if ($("homeContact")) $("homeContact").addEventListener("click", () => { if (window.AAReport) AAReport.open({ page: "contact" }); else toast("The message form could not be loaded"); });
+  // Game Table → "Hide menu" (Pack, Revise#436): the table in the frame asks; the header (banner and tabs) is hidden on the Game Table tab only
+  addEventListener("message", e => { const f = $("tableFrame"); if (!f || e.source !== f.contentWindow || !e.data || typeof e.data.aaHeaderHidden !== "boolean") return; document.body.classList.toggle("hdr-off", e.data.aaHeaderHidden); });
 
   let resizing;
   addEventListener("resize", () => { clearTimeout(resizing); resizing = setTimeout(sizeDeckCards, 80); });

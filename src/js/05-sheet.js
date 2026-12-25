@@ -64,6 +64,8 @@ function openCard(c, list) {
     ${hasStats ? `<div class="statgrid">${GRID.map(X => `<div><span>${X.label}</span><b>${esc((X.k === "fa" ? c.factor : c.st[X.k]) || "–")}</b></div>`).join("")}</div>` : ""}
     ${c.skills.length ? `<div class="skchips">${c.skills.map(t => `<span>${esc(t)}</span>`).join("")}</div>` : ""}
     ${c.text || c.textEn ? `<div class="ctext">${c.textEn ? `<div class="ctext-en" lang="en">${esc(c.textEn)}</div>` : ""}${c.text ? `<div class="ctext-jp" lang="ja">${esc(c.text)}</div>` : ""}</div>` : ""}
+    ${(m => { if (!m) return ""; const nm = m[1].replace(/\s+/g, ""), o = CARDS.find(x => x.k !== c.k && x.jp.replace(/\s+/g, "") === nm && !/以外が使用する場合、このカードは「/.test(x.text || ""));   // PR326 – PR329 (Pack report A3-PR PR328, Revise#432)
+      return `<div class="sameas" id="sameAsNote"><b>On the Game Table this card is played as “${esc(o ? o.en || o.jp : m[1])}”</b>${o ? ` (<a href="#" data-i="${o.i}">${esc(o.s.code)} · ${esc(o.id)}</a>)` : ""}. Its first line says so: for everyone but its own Aquarian Age personality it is the same card as that one, so its own skills and text are not used.</div>`; })(/以外が使用する場合、このカードは「([^」]+)」と同じカードとして扱う/.exec(c.text || ""))}
     ${typeof condsHTML === "function" ? condsHTML(c) : ""}
     ${typeof abilHTML === "function" ? abilHTML(c) : ""}
     ${c.effects.length ? `<div class="effs"><span class="dlabel">Effects · ${c.effects.length}</span>${c.effects.map((e, i) => `<div class="eff">${effectCostHTML(e.cost)}<div><b>Effect ${i + 1}</b> · cost ${esc(e.cost)} ${typeof effectChipHTML === "function" && e.steps ? effectChipHTML(e) : ""}${e.en ? `<div lang="en">${esc(e.en)}</div>` : ""}<div lang="ja" class="note">${esc(e.jp)}</div></div></div>`).join("")}</div>` : ""}

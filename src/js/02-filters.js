@@ -355,6 +355,15 @@ function bindFilterEvents() {
   $("fClose").addEventListener("click", () => toggleFilters(false));
   $("fDone").addEventListener("click", () => toggleFilters(false));
   $("fscrim").addEventListener("click", () => toggleFilters(false));
+  /* The faction / class-icon / skill panels are tall and sit in the sticky header, so an open one covers the cards (Pack, Revise#451).
+     They close by themselves as soon as the user turns to the cards: a click, a wheel turn or a swipe outside the filter box, or Escape. */
+  const panelsOpen = () => classPanelOpen || skillPanelOpen || factionPanelOpen;
+  const closePanels = () => { if (!panelsOpen()) return false; classPanelOpen = skillPanelOpen = factionPanelOpen = false; syncFilterUI(); return true; };
+  const awayFromFilters = e => panelsOpen() && UI.fmode !== "side" && !(e.target && e.target.closest && e.target.closest("#fbox"));
+  document.addEventListener("pointerdown", e => { if (awayFromFilters(e)) closePanels(); });
+  document.addEventListener("wheel", e => { if (awayFromFilters(e)) closePanels(); }, { passive: true });
+  document.addEventListener("touchmove", e => { if (awayFromFilters(e)) closePanels(); }, { passive: true });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && $("sheet").hidden && $("modal").hidden) closePanels(); });
   document.querySelectorAll("[data-fmode]").forEach(b => b.addEventListener("click", () => setFilterMode(b.dataset.fmode)));
   $("factBtn").addEventListener("click", () => { factionPanelOpen = !factionPanelOpen; classPanelOpen = skillPanelOpen = false; syncFilterUI(); });
   $("fpanel").addEventListener("click", e => {

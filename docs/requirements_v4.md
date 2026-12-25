@@ -2909,3 +2909,129 @@ Revise#428 (Pack, report on A3-25 3686: "make it a menu like [targetting attack]
 - t3-input.js clickChar: attack candidates with target.ch are folded into one menu item "Targeting attack — choose a character on the field" → ui.sel = {kind: "atkChar", ch}. A click on a blue character sends that candidate (several Boost variants → a small menu). Other clicks keep the mode; Cancel = data-act unsel.
 - t2-render.js ctx(): atkChar → r.tgt gets "ch:<id>" of every attackable character; hint #atkCharHint.
 - UI only: the engine and the candidates are unchanged. tests/target_attack_ui.js.
+- Revise#427, later the same day (Pack: "remove chapter 5 Import, Export and Print Preview from the manual; keep v5.72"): the chapter is gone; nine chapters, ids ch1…ch9 follow the numbers; cross-references renumbered. Still v5.72.
+
+Revise#429 (Pack, 2026-11-14: "Draw X / Charge X / Bind X / Boost X — when there are many of the same skill on a character, it gets each skill with its own number, not the sum. Charge 1 and Charge 1 = 2 × Charge 1, not Charge 2. Bind 1 and Bind 1 = 2 × Bind 1: the player uses one of them, only 1 power card is paid. A card that makes it lose 1 skill takes 1 × Bind 1; the other still works.") — v5.73.
+- 10-query.js: SKILL_LISTED = draw, charge, bind, boost; SKILL_ONE = bind, boost. charStats().skillList[id] = every instance as a number (X worked out at the end); skills[id] = sum for charge / draw (every one works), max for bind / boost (one is used at a time). mergeSkill pushes an instance; takeSkills copies another character's skills instance by instance; bindList = skillList.bind. AA4.skillWords(id, list) → ["2 × Charge 1", "Charge 2"].
+- "skill" mod, op remove with value {id, one: true, x}: one instance is taken away after the list is worked out (skillOffAsk lists "Bind 1 (1 of 2)"; answer "bind:1"). A "set" on a listed skill (バインド0を得る) is one more instance now.
+- 14-battle.js keepOptions: one option per different Bind value, Bind 0 included ("Bind 0: no power card is paid"). Boost: boostMax and the menu use the largest Boost.
+- Table: t2-render (skill line, battle box) and t3-input (chips) through TB.skillRows.
+- Fixed with it: a Charge X ({x}) was dropped when a number was merged into it (reports PR317, AQ-023).
+Revise#430 (report A3-12 1786, AQ-027): "≪ブレイクカードのコスト≫は、そのオーナーの手札に戻る" without "このキャラクターをブレイクする場合" → dest {cost: set, type: Break, to: hand} for all players, no onTarget.
+Revise#431 (reports A4-04 0711 / A3-25 3731, AQ-028 / AQ-029): "このカードの使用宣言時に、分類を1つ指定する" at the declaration.
+- compiler: play.declIcon = true; steps pickIcon / classRally carry decl: true; 0711's target sel has icons "@effIcon". 0711 and 3731 leave SIMPLIFIED.
+- 12-declare.js: draft.declIcon → draftNext asks first (AA4.declIconOptions: every class; with a ≪指定した分類を持つ…≫ target only classes that leave a target; your own classes first) → OPS.declIconGo sets draft.icon and S.effIcon → item.icon → resolveTop puts S.effIcon back. Before the class is named the declaration check takes any character with a class (AA4._anyIcon). modeInfo keeps declIcon.
+Revise#432 (reports A3-PR PR328 × 3, AQ-030, closed): cards with sameAs (PR326 – PR329) show "Played as …" in the card details — table (t3-input, #sameAsNote) and Card List (05-sheet.js, from the first line of the text).
+Revise#433 (report A3-PR PR247, AQ-025, open): sel skillOrEffect also counts the effects of the character's Permanent cards. A3-16 2229 (AQ-026) closed: 0 power cards.
+- tickets.json: "rids" = more report ids answered by the same ticket (build.py AA_TICKETS, tools/new_reports.py). tests: engine "Revise#429" × 3, "Revise#430", "Revise#431"; tests/skills_ui.js.
+Revise#434 (Pack: 'For "Undo — ask me to agree", change default to OFF') — v5.73. AA4.HOLD_DEFAULT.undo = false (11-turn.js, 01-state.js); the Default button's title says "Undo OFF".
+Revise#435 (Pack: "when declare situation, change delay time to 1s") — v5.73. t2-render.js situationPop: 0.25 s in, 1 s shown, 0.25 s out (1.5 s in all; no count-down); table.css .sitpop transition .25s.
+
+Revise#436 (Pack, 2026-11-14: "at active area, move icon of each factor to the middle of the card slot" · "In game table, add button to hide or unhide the header menu — to improve the player's field of view") — v5.74.
+- Active Area: the <img> beside the faction name is gone; .slot .card.empty::after shows the mark centred (url(../factions/<slot>.png) — from assets/table.css; the old .slot::before path "factions/…" never loaded and is corrected too).
+- Hide menu: table (in the frame of index.html) → window.parent.postMessage({aaHeaderHidden}) (TB.hdrSync; ui.hdrHidden, "aa4-hdrhide"; TB.hdrBtnHTML in the lobby title and in .ctl.top; no button when table.html is not framed). index.html (07-app.js) toggles body.hdr-off; css hides #hdr and gives #tableFrame 100dvh on the Game Table tab only.
+Revise#437 (Pack: "add style function to adjust style of hand — pin to screen / pin to field; hand orientation left, right side bar or bottom; transparency") — v5.74.
+- ui.handPin screen | field ("aa4-handpin"), ui.handSide bottom | left | right ("aa4-handside"), ui.handAlpha 20–100 ("aa4-handalpha"); 🎨 button → #handStyle pop-over (data-act handPin / handSide, range #handAlpha, live).
+- field: handHTML() is rendered inside #tablewrap (.hf .hf-<side>), so it scrolls with the field. screen + left / right: fixed side bar, TB.handRoom pads the field. .hand{opacity:var(--ha)}; solid on hover / focus. Desktop only (> 900 px).
+- tests/hand_style_ui.js (index.html#table in its frame).
+
+Revise#438 (Pack, 2026-11-14: "At Game Table, design matchmaking for people to join the created room easier. No need for private room.") — v5.75.
+- Every online room is public. Realtime Database: open/<code> = {name, seats, joined, at} while the room waits for players.
+  The creator's browser keeps it (TB.matchSync after every render): set + onDisconnect().remove() when the room opens, update {joined} when somebody joins, remove when full / started / the creator leaves (TB.matchDrop). A reload by the creator puts it back.
+- Lobby (every player): TB.matchWatch → ref("open").orderByChild("at").limitToLast(40).on("value"); TB.matchList hides full rooms and records older than 2 hours, longest wait first; TB.openRoomsHTML → #openRooms (only this element is redrawn, every change and every 30 s). Buttons: joinOpen (data-code) and quickMatch (TB.quickMatch: the first room of the list, else TB.start online with 2 seats).
+- Firebase rule to add (inside "rules"):
+    "open": { ".read": true, ".indexOn": ["at"],
+      "$code": { ".write": true,
+        ".validate": "!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length <= 20 && newData.child('seats').isNumber() && newData.child('joined').isNumber() && newData.child('at').isNumber())" } }
+  Without it: the list shows "could not be read (permission_denied)"; rooms still work by code.
+- tests/match_ui.js (a stand-in for the Firebase SDK that keeps the database in localStorage).
+
+Revise#439 (Pack, 2026-11-14: "highlight the Resolve screen if waiting for a player's response more than 1.5 s — waiting for another player: pastel blue; waiting for the player: pastel red") — v5.76.
+- t2-render.js TB.waitTint(S), after every render: the seat the game waits for = AA4.actingSeat(S) (a choice, a declaration being made, a trigger, the guard step, priority, else the turn player). Key = room + S.version + seat; after TB.WAIT_TINT_MS (1500) without a new accepted intent, .side > .resolve gets "waiting wait-me" (the seat is mine and not the bot's) or "waiting wait-other". A UI-only redraw keeps the time.
+- table.css: pastel red / pastel blue fill, border and glow; a small label in the Resolve title. tests/wait_tint_ui.js (two tabs of a test room).
+
+Revise#440 (Pack's reports of 2026-11-14 23:30: A3-20 2769, A4-05 0885, A3-12 1786) — v5.77, tickets AQ-031 / AQ-032 (AQ-027 for 1786).
+- 2769 / 0284 / PV052 "本来の攻撃力を失い、(X)を得る。Xは目標のパワーに等しい": mod at set {x: {power: self, ofTo: true}} — worked out live for the character that has the modifier (AA4.modValue). A.mentalAtkFromPower the same.
+- 0885 / 1976 "このカード以外のファストカードの効果を受けない": untargetable value {soft: true}. AA4.targetable ignores a soft entry unless the card is taking effect (ctx.item) or it is an area effect — so the declaration may choose the character, and at resolution the "t" reference drops it (other references such as tBattleOpp still work).
+- Open questions for Pack (Q&A in the chat): the same reading for the other "…の効果を受けない" cards (305 cards use it); live X for the other lasting "+X, X = target's power" cards.
+
+Revise#441 (Pack, 2026-11-14: 'add "Contact us" button to the bottom right of the home page — reportable to me the same as the Report function' · "For Deck Builder's Template, make a compact filter able to choose Faction, Factor, Cost, Icon") — v5.78.
+- Contact us: index.html #homeContact (.contact-btn, fixed bottom right, inside #p-home so only on Home) → AAReport.open({page: "contact"}). report.js: the same form with its own words; the record goes to reports/ like a card report with page "contact" and card {key: "CONTACT", jp: "Contact us", type: "Message"} (same shape, so the database rule for reports needs no change); format() prints "Contact us / message: …".
+- Template filter: tpl.flt {f, fa, co, ic}; tplPass(c) inside collapse() (every step list goes through it); a card with copies in the deck always passes; tplFilterHTML() in the sticky head of list steps; change → renderTemplate (scroll kept); Clear.
+- tests/test_site.py: Contact us (form, send path, Home only) and the filter (each of the four, together, kept card, Clear).
+
+Revise#442 (Pack, 2026-11-15: "I cannot see the 'Open rooms'. There should have room with 4BAP5P. Is there anything wrong with the firebase rule?") — v5.79.
+- The rule for open/ is right. Cause on our side: open/<code> was written once; onDisconnect removed it on any connection drop and nothing wrote it again; a refused first write (rule not yet published) was never retried (M.mine was already set).
+- t1-app.js matchPublish(): whole record set() every time (name, seats, joined, at); .info/connected listener → publish again after a drop; failure → M.pub "err", retry every 20 s; success → M.pub "ok". matchDrop clears the state and the timer. .info/serverTimeOffset → M.offset used by matchList and "… min ago".
+- t2-render.js: the creator's lobby hint shows #orState (listed / adding / not listed (reason)). table.css .orok / .orbad.
+- tests/match_ui.js: refused write shown and retried; drop + reconnect lists the room again.
+
+Revise#443 (Pack, 2026-11-15: "at template, please make it able to click to change between step easily") — v5.80.
+- 06-template.js renderTemplate: ol.tpl-steps of button.tpl-sb[data-tgo=i] (now / done / disabled while Setup is incomplete), moved into .tpl-sticky. Click handler: tpl.step = i; leaving Setup forward names the deck as Next does. Back / Next / Finish unchanged.
+- app.css .tpl-sb. tests/test_site.py: locked before Setup, jump forward, jump back, current step inert.
+
+Revise#444 (Pack, 2026-11-15: "Remove name of all area from the field" · 'Make "Open rooms" to be "Rooms" — anyone can join as player or viewer — show only top 5 latest created rooms') — v5.81.
+- Field: no .rl in the board rows / Special, no .pl in the piles and the Player tile, no faction name in .sl (only the party count, top right of the slot). Names kept as title / aria-label. Row padding-top 16 → 4 px, Special 12 → 0, Sort button top 0.
+- Rooms: open/<code> gains st ("lobby" | "play") and at = creation time (kept in aa4-room-at over a reload). The creator keeps the record through lobby, mulligan and play; removed at game over / leave / disconnect (written again on reconnect). TB.matchAll (age: 2 h waiting, 6 h playing; newest first), TB.matchList = first 5. Row: Player (joinOpen, disabled unless lobby with a free seat) + Viewer (watchOpen → TB.join(code, {watch: true}) → "watch" intent, no deck). Quick match: the oldest open room of all listed.
+- The database rule for open/ is unchanged (st is an extra child; the rule validates name, seats, joined, at).
+- tests/match_ui.js (Player off / Viewer on for a playing room, a viewer joins, order, top 5); tests/hand_style_ui.js (no names on the field). Manual text (EN / TH).
+
+Revise#445 (Pack, 2026-11-15: "Remove restraint of adding card to deck with 60 per deck. However the bar should be based on 60: deck = 60 full bar green · > 60 red · < 60 yellow") — v5.82.
+- 06-template.js tplSetCopies: no blocking (step.limit and NONCHAR.max are guides; one toast when a guide or 60 is passed). meterHTML: one bar = deckTotal / 60 with class under | full | over (deckBarState); the Non-characters / Characters counts are text beside it (.tpl-mc ok / over). .tpl-here / .tpl-count get "over".
+- 03-deck.js renderDeck: .total under | full | over + i.deckbar. 04-export.js: the image's total in the same colours.
+Revise#446 (Pack, 2026-11-15: "for searching in template of deck builder, use faction and icon the same as search from card list") — v5.82.
+- tpl.flt = {f, fa, co, ks: [], km: "all"}; tpl.fopen "" | "f" | "k". tplFilterHTML: chipbtn Faction → .kpanel #tplFPanel (.fgrid of .fchip[data-tff], counts from tplPool({f: ""})); chipbtn Icon → #tplKPanel (.khead seg data-tfkm all/any, Clear icons, Done; .kgrid by CLASS_GROUPS with checkboxes data-tfk, counts as the Card List: in "all" mode = what you get if you also tick it). tplPass: ks every / some. A step change closes the panel.
+- tests/test_site.py: chips, icon panel, two icons all / any, Done, kept card, Clear; no-limit and the three bar states; the old "capped" checks now check the guides.
+
+Revise#447 (Pack, 2026-11-15: "by bug fix at changelog, can you make each user apply filter for their own report? only add report by reporter is fine") — v5.83.
+- report.js: reporterId() = the logged-in account ID from the header cache (localStorage aa-acct, shared with the Game Table frame); a sent record gets by: <id>; a refused push is repeated without "by" (rules that do not know the field yet). The form shows #aarpBy; format() prints "from: ID …".
+- Database rule to add under reports/$id:  "by": { ".validate": "newData.isString() && newData.val().length <= 20" }
+- tickets.json: optional "by" (from the report); build.py: article[data-by], "Reported by ID …". tools/new_reports.py prints by.
+- index.html #tkFlt (All reports / My reports) + 07-app.js tkApply; note for logged out / none.
+- tests/test_site.py: the filter (logged out, own, all) and the form's ID line.
+
+Revise#448 (Pack's report file of 2026-11-23 22:35, 12 reports → AQ-033 … AQ-042; PR328 added to AQ-030) — v5.84.
+- Pile targets (1102): t2-render pile() gets "tgt" when it holds a card in R.tgt; TB.pileHint in the target hint; t3-input pile viewer: button[data-act=pileTarget] for such a card → pickTarget (it was showc). tests/pile_target_ui.js.
+- Battle (3756): 14-battle.js simultaneous branch — filterDamage for side A against B[0] is computed before hit(B) and passed as d.pre (not for multiHit / tripleHit attackers).
+- factionPick (PP094 +20): OPS.effStep asks "Choose a faction" once per effect (S.effFac = {eid, f}; OPS.effFacSet), refs() resolves {factionPick, own}.
+- bounce (1689): moveCard to hand before endMod (releaseLasting queued a discard).
+- 1742: planDeclaration xAllowed = costs of the cards the effDecl step could set; one value → xMode "def", cost = it; several → pay check + pay pop-up text; none → refused.
+- 3119: ban costIsX only when the card has no play.x and no effDecl costEq X.
+- 0544: parse_skills counts Breakthrough (skills.breakthrough = n when > 1); AA4.breakthroughCount; selector btMin; A.oppSkillOffT (mod to "battleOpp", src.ch = target).
+- 2949: pickCharsMods with atMental / at = own power / playerHit → A.handRedraw (evHit).
+- 3693: play.onDeclare (OPS.declEffect at commit) = pickZone deck/damage sameJpAsSrc → hand; A.worldSet = 4 mods until "removed" with cond ownLasting {jp, n}: dest (cost → hand, faction), breakCondOff (12-declare break rule), skill infinity to all of the faction, worldDeck (marker, by hand). SIMPLIFIED → partial.
+- EP243 not repeated (open). Engine tests "Revise#448" ×5. Counts: auto 8,033 · partial 106 · manual 144.
+
+Revise#449 (Pack, 2026-11-27: World — "player able to click at their own deck, see its contents and pick WIZ-DOM card, maximum 1 card per turn, then use it immediately after picked" · "make [not affected by opponents' cards] like 'unable to discard' and 'effect of this card shall always remain on the field after used'" · "How about this card? A3-20 2763") — v5.85.
+- 世界 ability 4: AA4.deckPlayable / deckPlayOn (mod worldDeck on, players[seat].deckPlayTurn ≠ this turn, card's faction); planDeclaration accepts a deck card (fromDeck) like fromDmg; draft.fromDeck; at commit deckPlayTurn = turn, note, shuffle; 18-legal adds one declare per card name of the deck. Table: pile.deck.worlduse (gold frame, tooltip); deck viewer #deckUse lists the deck by card name with pileUse buttons.
+- 世界 stays: A.worldSet sets card.stay; moveCard refuses to move a stay card out of the Special Area unless by hand; endMod skips mods whose source is a stay card. SIMPLIFIED entry removed → status auto.
+- 2763: parse_ability0 — trigger phaseStart main (mine): pickZone deck n 1 reveal (OPS.showPicked) → hand, shuffle, fillPower from deck; "場に全ての勢力のキャラクターがいる場合…" → noFactorIf {allFactions} + effect (cost 1, declCond {allFactions}); AA4.allFactionsOnField; cond allFactions.
+- Tests: engine "Revise#449" ×2; tests/world_deck_ui.js. Counts: auto 8,035 · partial 104 · manual 144.
+
+Revise#450 (Pack, 2026-12-08: 14 card reports of 2026-12-08 — "yes, work all of them") — v5.86.
+- 2870: 13-events struck(ev) looks back at b.trigCards (snapshot in 14-battle before simultaneous hits), so byThisBattle / byThis / byThisAny triggers fire when their character was defeated in the same exchange.
+- 1206 and "+X・+(X)": mod key atAny (10-query applyMod: atMental → mental bonus, else normal); clause_mods, sentence_steps, 1168, Dorothy; factionAllStatsGo uses se / atAny / de. EX804 and the "+(N)・+N" cards unchanged.
+- 2520: demonKeep power0 option carries by = owner of the source; OPS.keepAsk asks each deciding seat in turn (keepOrLet → next seat on "let").
+- 1786 family (1786, BS2 1786, 1791, EP245, PP319): own costBack removed (reverses Revise#325); the dest mod of the character on the field is unchanged.
+- 3614: AA4.nameOnField skips token characters.
+- 1318 and A4 PR144 (same wording): breakAnyIcon and dest mods to {players: "all"}. Reading kept: the broken character is the Student (question to Pack).
+- 0677: massDeclarePick / massAttackAsk with exact, attackOnly, share (skills shared until "battle"); SIMPLIFIED (player target only) → partial.
+- EX918: parse_ability0 — enter trigger, cond belowName + namesCtl; pickZone deck → hand, shuffle, extraTurn if {normalTurn} (15-selectors: !S.turn.isExtra).
+- EX891: card-level rule — play.declCond count 英国 ≥ 5, payOnlySel {name メアリ・スチュアート, hasPermJpHas 王賜剣一型}, damage 20 / 50 by namesCtl 点蔵・クロスユナイト.
+- Reports: t3-input game.room = "<room> · log entry <n>" for online games; report.js prints it.
+- 0027 not repeated (AQ-050 open); 2580 as ruled in Revise#115 (AQ-044 closed). Tickets AQ-043 … AQ-053. Engine tests "Revise#450" ×3 (404 in all). Counts: auto 8,037 · partial 104 · manual 142.
+
+Revise#451 (Pack, 2026-12-08: "when filter is applied in card list, i cannot unfold the filter and it really takes screen") — v5.87.
+- 02-filters: closePanels() (classPanelOpen / skillPanelOpen / factionPanelOpen = false) on pointerdown, wheel or touchmove outside #fbox (inline mode only), and on Escape when no sheet or dialog is open. Filters are kept. The fold button itself was not found faulty.
+- Test: tests/filter_panel_ui.js.
+
+Revise#452 (Pack, 2026-12-08: room logs for Eclipse — "can you see the log from this plays?") — v5.88.
+- Room 4W8ZQ7 replayed (GameLog.from on the stored entries): OPS.mentalCheck asked again for characters that still had an unanswered over-Mental decision, because every answer's "then" runs mentalCheck. Fix (14-battle): skip a character with a pending decision ref {overMental, ch}.
+- AQ-050 done. Engine test "Revise#452" (405 in all). Old logs with this situation replay differently from that point.
+
+Revise#453 (Pack, 2026-12-25: the story of Saga 1–4 "merge it on sm-aqa.netlify.app for logged-in user" · "host on netlify (same as before) but updated based on github" · "publish as version 6") — v6.00.
+- src/story.html → dist/…/story.html: login check only. It reads story/ = {v, main, idx} from the database after the login; the text is not in the site or in the repository (.gitignore: story-content.json).
+- index.html #hdrStory (header button) and #homeStory (Home card) have data-member; 08-account.js hdr() shows them only while an account is logged in.
+- Database rule to add under rules: "story", read for approved accounts and the owner, write for the owner.
+- Hosting: netlify.toml + requirements.txt; Netlify builds the main branch of GitHub. Drag and drop is no longer used.
+- Test: tests/story_ui.js.

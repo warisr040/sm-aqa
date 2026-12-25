@@ -29,11 +29,12 @@
   /* ---------- the text block for Claude (and for people) ---------- */
   const format = (r, i) => {
     const c = r.card || {}, g = r.game;
-    const head = `#${i == null ? 1 : i} ${when(r.at || Date.now())} · v${r.ver || "?"} · ${r.page === "table" ? "Game Table" : "Card list"}`;
-    const card = `card: ${c.key || "?"} · ${c.jp || ""}${c.en ? " / " + c.en : ""} · ${c.type || "?"}${c.status ? " · rules " + c.status : ""}`;
-    const lines = [head, card, `problem: ${r.text || ""}`];
-    if (g) lines.push(`game: ${[g.mode, g.turn != null ? "turn " + g.turn : "", g.phase, g.viewer, g.place, g.stats].filter(Boolean).join(" · ")}`);
-    lines.push(`from: ${[r.lang, r.device].filter(Boolean).join(" · ")}`);
+    const contact = r.page === "contact";   // "Contact us" on the Home page (Pack, Revise#441): a message, not a card report
+    const head = `#${i == null ? 1 : i} ${when(r.at || Date.now())} · v${r.ver || "?"} · ${contact ? "Contact us" : r.page === "table" ? "Game Table" : "Card list"}`;
+    const card = contact ? "message from the Home page (no card)" : `card: ${c.key || "?"} · ${c.jp || ""}${c.en ? " / " + c.en : ""} · ${c.type || "?"}${c.status ? " · rules " + c.status : ""}`;
+    const lines = [head, card, `${contact ? "message" : "problem"}: ${r.text || ""}`];
+    if (g) lines.push(`game: ${[g.mode, g.turn != null ? "turn " + g.turn : "", g.phase, g.viewer, g.place, g.stats, g.room ? "room " + g.room : ""].filter(Boolean).join(" · ")}`);
+    lines.push(`from: ${[r.by ? "ID " + r.by : "", r.lang, r.device].filter(Boolean).join(" · ")}`);   // the reporter's account ID when logged in (Revise#447)
     return lines.join("\n");
   };
   const formatAll = list => `AQUARIAN AGE CARD REPORTS — ${list.length} report${list.length === 1 ? "" : "s"}, exported ${when(Date.now())}\n` +
@@ -54,6 +55,7 @@
 .aarp pre{white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,Menlo,monospace;background:rgba(0,0,0,.3);border:1px solid rgba(140,206,255,.3);border-radius:8px;padding:10px;max-height:50vh;overflow:auto}
 .aarp-btn{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:30;display:inline-flex;align-items:center;gap:6px;background:#d92a3f;color:#fff;border:1px solid #ff6b7c;border-radius:999px;padding:9px 16px;font:700 14px system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,20,.55);cursor:pointer}
 .aarp-btn:active{scale:.96}
+.aarp .aarp-by{font-size:12.5px;opacity:.85;margin:0 0 8px}
 .aarp.aarp-wide{width:min(720px,100%)}.aarp-lh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.aarp-who{font-size:12px;opacity:.85;margin-left:auto}.aarp-who a{color:#9fd4ff}
 .aarp-it{display:flex;gap:8px;align-items:flex-start;margin:6px 0;cursor:pointer}.aarp-it input{margin-top:12px;width:18px;height:18px;flex:none}.aarp-it pre{flex:1;margin:0;max-height:none}.aarp-it.on pre{border-color:#ff8a98;background:rgba(217,42,63,.12)}
 .aarp-rm span{font-size:13px;line-height:1.5;padding-top:8px}.aarp-idle{display:inline-flex;align-items:center;gap:6px;font-size:13px;margin-right:auto}.aarp-idle input{width:64px;font:15px system-ui;padding:6px;border-radius:8px;border:1px solid rgba(140,206,255,.55);background:rgba(6,8,40,.75);color:#fff}
@@ -66,13 +68,22 @@
   /** The red button's HTML (the page adds it to its card details). */
   const buttonHTML = (attrs = "") => (style(), `<button type="button" class="aarp-btn" ${attrs} title="Report a problem with this card">⚑ Report</button>`);
 
+  /** The account ID of whoever is logged in on this device ("" when nobody is): the header's cache, shared by the site and the Game Table frame. */
+  const reporterId = () => { try { const a = JSON.parse(localStorage.getItem("aa-acct") || "null"); return a && typeof a.id === "string" && /^[a-z0-9_-]{3,20}$/.test(a.id) ? a.id : ""; } catch (e) { return ""; } };
+
   /** Open the report form. info = {page: "cards"|"table", card: {key, jp, en, type, status}, game?: {...}} */
   const open = info => {
-    const c = info.card || {};
-    const b = box(`<h3>⚑ Report a problem</h3><div class="aarp-card">${esc(c.key || "")} · ${esc(c.jp || "")}${c.en ? " / " + esc(c.en) : ""}</div>
+    const contact = info.page === "contact";   // Contact us (Revise#441): the same form and the same place (reports/…), without a card
+    const c = contact ? { key: "CONTACT", jp: "Contact us", en: "", type: "Message", status: "" } : info.card || {};
+    const b = box(contact ? `<h3>✉ Contact us</h3><div class="aarp-card">A message to the site owner: a question, an idea, a missing card, anything about the site.</div>
+      <label for="aarpT" style="font-size:13px">Your message (ไทย / English / 日本語, up to ${MAX} characters)</label>
+      <textarea id="aarpT" maxlength="${MAX * 2}" lang="" placeholder="Write here. If you want a reply, add how to reach you."></textarea>
+      <div class="aarp-n" id="aarpN">0 / ${MAX}</div><div class="aarp-by" id="aarpBy">${reporterId() ? "Sent as ID <b>" + esc(reporterId()) + "</b>." : "You are not logged in: the message is sent without your ID."}</div><div class="aarp-msg" id="aarpM"></div>
+      <div class="aarp-row"><button type="button" id="aarpC">Cancel</button><button type="button" class="aarp-send" id="aarpS" disabled>Send message</button></div>`
+      : `<h3>⚑ Report a problem</h3><div class="aarp-card">${esc(c.key || "")} · ${esc(c.jp || "")}${c.en ? " / " + esc(c.en) : ""}</div>
       <label for="aarpT" style="font-size:13px">What went wrong? (ไทย / English / 日本語, up to ${MAX} characters)</label>
       <textarea id="aarpT" maxlength="${MAX * 2}" lang="" placeholder="e.g. Its ability did not happen when I set a Break card on it."></textarea>
-      <div class="aarp-n" id="aarpN">0 / ${MAX}</div><div class="aarp-msg" id="aarpM"></div>
+      <div class="aarp-n" id="aarpN">0 / ${MAX}</div><div class="aarp-by" id="aarpBy">${reporterId() ? "Sent as ID <b>" + esc(reporterId()) + "</b> — find it later under Changelog → Bug reports → My reports." : "You are not logged in: the report is sent without your ID, so it will not show under “My reports”."}</div><div class="aarp-msg" id="aarpM"></div>
       <div class="aarp-row"><button type="button" id="aarpC">Cancel</button><button type="button" class="aarp-send" id="aarpS" disabled>Send report</button></div>`);
     const t = b.el.querySelector("#aarpT"), n = b.el.querySelector("#aarpN"), s = b.el.querySelector("#aarpS"), msg = b.el.querySelector("#aarpM");
     const upd = () => { if (len(t.value) > MAX && !t._comp) { const p = t.selectionStart; t.value = cut(t.value); try { t.setSelectionRange(Math.min(p, t.value.length), Math.min(p, t.value.length)); } catch (e) {} } const k = len(t.value); n.textContent = `${k} / ${MAX}`; n.classList.toggle("full", k >= MAX); s.disabled = !t.value.trim(); };
@@ -82,15 +93,18 @@
     s.onclick = () => {
       const r = { v: 1, at: Date.now(), ver: window.AA_SITE_VER || "", page: info.page || "cards", card: { key: c.key || "", jp: c.jp || "", en: c.en || "", type: c.type || "", status: c.status || "" }, text: cut(t.value.trim()), lang: navigator.language || "", device: `${innerWidth}×${innerHeight} ${/iPhone|iPad|Android/.exec(navigator.userAgent) ? /iPhone|iPad|Android/.exec(navigator.userAgent)[0] : "desktop"}` };
       if (info.game) r.game = info.game;
+      // Revise#447 (Pack): a logged-in reporter's account ID goes with the report, so the Changelog can show "My reports".
+      // A database whose rules do not know "by" yet refuses the record: it is then sent again without it, so no report is lost.
+      const who = reporterId(); if (who) r.by = who;
       s.disabled = true; msg.className = "aarp-msg"; msg.textContent = "Sending…";
-      db().then(d => d.ref("reports").push(r)).then(() => {
-        msg.textContent = "Thank you — the report was sent.";
+      db().then(d => d.ref("reports").push(r).catch(e => { if (!r.by) throw e; delete r.by; return d.ref("reports").push(r); })).then(() => {
+        msg.textContent = contact ? "Thank you — your message was sent." : "Thank you — the report was sent.";
         b.el.querySelector(".aarp-row").innerHTML = `<button type="button" id="aarpOk">Close</button>`; b.el.querySelector("#aarpOk").onclick = b.close;
       }).catch(e => {
         const txt = format(r);
         msg.className = "aarp-msg err"; msg.textContent = "Could not send it (" + (e && (e.code || e.message) || e) + "). Copy it and send it to the site owner instead:";
         msg.insertAdjacentHTML("afterend", `<pre>${esc(txt)}</pre>`);
-        b.el.querySelector(".aarp-row").innerHTML = `<button type="button" id="aarpCp">Copy report</button><button type="button" id="aarpOk">Close</button>`;
+        b.el.querySelector(".aarp-row").innerHTML = `<button type="button" id="aarpCp">${contact ? "Copy message" : "Copy report"}</button><button type="button" id="aarpOk">Close</button>`;
         b.el.querySelector("#aarpCp").onclick = () => copy(txt).then(() => { b.el.querySelector("#aarpCp").textContent = "Copied ✓"; });
         b.el.querySelector("#aarpOk").onclick = b.close;
       });
@@ -201,5 +215,5 @@
       .catch(e => { msg.className = "aarp-msg err"; msg.textContent = "Firebase is not reachable: " + (e && e.message || e); });
   };
 
-  window.AAReport = { open, list, rooms, buttonHTML, format, formatAll, MAX, _db: db, _auth: auth, _box: box, _copy: copy, _when: when, _esc: esc };   // _…: shared with shared/campaign.js (Revise#379)
+  window.AAReport = { open, list, rooms, buttonHTML, format, formatAll, reporterId, MAX, _db: db, _auth: auth, _box: box, _copy: copy, _when: when, _esc: esc };   // _…: shared with shared/campaign.js (Revise#379)
 })();

@@ -51,7 +51,7 @@
   AA4.newPlayer = (seat, cid, name, deckName, sleeve) => ({
     seat, cid, name, deckName: deckName || "", sleeve: sleeve || null, deckSize: 0, ready: false, mulligans: 0, lost: false,
     hold: true,                              // Hold ON: this player passes before anything resolves (Q#09)
-    holds: Object.assign({ aggressive: false, battle: true, project: true, fast: true, effect: true, break: false, undo: true }, AA4.HOLD_DEFAULT || {}),   // per type (Pack, Revise#168): AA4.HOLD_TYPES; default = AA4.HOLD_DEFAULT (Pack, Revise#205)
+    holds: Object.assign({ aggressive: false, battle: true, project: true, fast: true, effect: true, break: false, undo: false }, AA4.HOLD_DEFAULT || {}),   // per type (Pack, Revise#168): AA4.HOLD_TYPES; default = AA4.HOLD_DEFAULT (Pack, Revise#205)
     turnFlags: { turn: 0, deckCharged: 0, searched: 0, declared: false },   // reset at the start of each of this player's turns
     zones: Object.fromEntries(AA4.ZONES.map(z => [z, []])),
     areas: { active: Object.fromEntries(AA4.SLOTS.map(s => [s, []])), front: [], back: [] },

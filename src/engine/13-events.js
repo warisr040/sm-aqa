@@ -181,7 +181,16 @@
     if (!evs.length || S.stage !== "play") return false;
     const srcs = triggerSources(S, ctx.db);
     let any = false;
-    for (const ev of evs) for (const t of LOOKBACK[ev.e] ? srcs.concat(lookbackSources(S, ctx.db, ev, srcs)) : srcs) {
+    // Both sides of a battle strike at once: a character that dealt battle damage and was defeated in the same exchange still
+    // has its "when this character deals battle damage" abilities for that damage (Revise#450).
+    const struck = ev => {
+      if (ev.e !== "damaged" || !ev.battle || !ev.from || S.chars[ev.from] || !S.battle || !S.battle.trigCards || !S.battle.trigCards[ev.from]) return [];
+      const out = [];
+      for (const card of S.battle.trigCards[ev.from]) { const info = S.cards[card] && ctx.db.card(S.cards[card].key);
+        ((info && info.abilities) || []).forEach((ab, i) => { if (ab.kind === "trigger" && ab.when && ab.when.event === "damaged" && (ab.when.byThisBattle || ab.when.byThis || ab.when.byThisAny) && (!ab.zone || ab.zone === "field")) out.push({ card, ch: ev.from, seat: S.cards[card].owner, ab, i, lookback: true }); }); }
+      return out;
+    };
+    for (const ev of evs) for (const t of LOOKBACK[ev.e] ? srcs.concat(lookbackSources(S, ctx.db, ev, srcs)) : srcs.concat(struck(ev))) {
       const fn = AA4.TRIGGER_MATCH[t.ab.when.event];
       if (!fn || !fn(ev, t.ab.when, t, S, ctx.db)) continue;
       if (t.ab.when.chSel && !(ev.ch && S.chars[ev.ch] && AA4.matchChar(S, ctx.db, t.ab.when.chSel, ev.ch, { seat: t.seat }))) continue;   // "≪ガード宣言した▼を持つブレイクしていないキャラクター≫" (A4-PP PP170, Revise#318)

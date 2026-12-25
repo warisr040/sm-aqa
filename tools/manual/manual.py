@@ -16,9 +16,9 @@ C.append(("ch1", "How to use this manual", "วิธีใช้คู่มื
 <h4>I only want to look up cards</h4>
 <p>Read Chapter 3.</p>
 <h4>I want to build a deck</h4>
-<p>Read Chapters 4 and 5. Chapter 6 shows how to keep decks in an account.</p>
+<p>Read Chapter 4. Chapter 5 shows how to keep decks in an account.</p>
 <h4>I want to play</h4>
-<p>Build a deck first (Chapter 4), then read Chapter 7.</p>
+<p>Build a deck first (Chapter 4), then read Chapter 6.</p>
 {box("How this manual marks things", '''<p><kbd>Export</kbd> is a button or tab on the site.</p><p><code>A3-01 0035</code> is text you type, or a card code.</p><p>A red box like this one is something you must know. A green strip is a tip.</p>''')}
 <div class="tip">The site saves your decks and settings in the browser you are using. Nothing is installed, and an account is optional.</div>
 """, f"""
@@ -28,9 +28,9 @@ C.append(("ch1", "How to use this manual", "วิธีใช้คู่มื
 <h4>ต้องการค้นหาการ์ดอย่างเดียว</h4>
 <p>อ่านบทที่ 3</p>
 <h4>ต้องการจัดเด็ค</h4>
-<p>อ่านบทที่ 4 และ 5 ส่วนบทที่ 6 อธิบายการเก็บเด็คไว้ในบัญชี</p>
+<p>อ่านบทที่ 4 ส่วนบทที่ 5 อธิบายการเก็บเด็คไว้ในบัญชี</p>
 <h4>ต้องการเล่นเกม</h4>
-<p>จัดเด็คก่อน (บทที่ 4) แล้วอ่านบทที่ 7</p>
+<p>จัดเด็คก่อน (บทที่ 4) แล้วอ่านบทที่ 6</p>
 {box("สัญลักษณ์ที่ใช้ในคู่มือ", '''<p><kbd>Export</kbd> คือปุ่มหรือแท็บบนเว็บ</p><p><code>A3-01 0035</code> คือข้อความที่ต้องพิมพ์ หรือรหัสการ์ด</p><p>กรอบสีแดงแบบนี้คือเรื่องที่ต้องรู้ ส่วนแถบสีเขียวคือคำแนะนำ</p>''')}
 <div class="tip">เว็บจะบันทึกเด็คและการตั้งค่าไว้ในเบราว์เซอร์ที่คุณใช้อยู่ ไม่ต้องติดตั้งอะไร และไม่จำเป็นต้องมีบัญชี</div>
 """))
@@ -49,8 +49,9 @@ C.append(("ch2", "The site at a glance", "ภาพรวมของเว็�
 <tr><td><b>Changelog</b></td><td>What changed in each version, and the list of bug reports</td></tr></table></div>
 <h3>What is saved, and where</h3>
 <p>Your decks, the open tab, the filters and the view settings are kept in this browser on this device. If you use another device, or clear the browser's site data, they are not there.</p>
-<p>To carry decks between devices, log in and save them to your account (Chapter 6), or export them as text and import them on the other device (Chapter 5).</p>
+<p>To carry decks between devices, log in and save them to your account (Chapter 5), or export them as text and import them on the other device.</p>
 <div class="tip">On a phone the layout changes to one column. The same tabs and buttons are there.</div>
+<div class="tip"><kbd>Contact us</kbd>, at the bottom right of the Home page, sends a message to the site owner (up to 250 characters).</div>
 """, """
 <p>แถวแท็บใต้แบนเนอร์พาไปยังทุกส่วนของเว็บ ปุ่ม <kbd>Log in</kbd> อยู่ด้านขวาสุดของแถวเดียวกัน</p>
 <figure class="shot full"><img src="shot-home.jpg" alt="หน้า Home: แบนเนอร์ แถวแท็บ และขั้นตอนการใช้งาน" width="1280" height="800"><figcaption>หน้า Home แท็บต่าง ๆ อยู่ใต้แบนเนอร์</figcaption></figure>
@@ -64,8 +65,9 @@ C.append(("ch2", "The site at a glance", "ภาพรวมของเว็�
 <tr><td><b>Changelog</b></td><td>สิ่งที่เปลี่ยนในแต่ละเวอร์ชัน และรายการแจ้งปัญหา</td></tr></table></div>
 <h3>ข้อมูลถูกบันทึกไว้ที่ไหน</h3>
 <p>เด็ค แท็บที่เปิดอยู่ ตัวกรอง และการตั้งค่าการแสดงผล ถูกเก็บไว้ในเบราว์เซอร์นี้บนอุปกรณ์นี้ หากใช้อุปกรณ์อื่น หรือล้างข้อมูลเว็บไซต์ของเบราว์เซอร์ ข้อมูลเหล่านี้จะไม่อยู่</p>
-<p>หากต้องการใช้เด็คข้ามอุปกรณ์ ให้ Log in แล้วบันทึกเด็คไว้ในบัญชี (บทที่ 6) หรือ Export เป็นข้อความแล้ว Import บนอีกอุปกรณ์หนึ่ง (บทที่ 5)</p>
+<p>หากต้องการใช้เด็คข้ามอุปกรณ์ ให้ Log in แล้วบันทึกเด็คไว้ในบัญชี (บทที่ 5) หรือ Export เป็นข้อความแล้ว Import บนอีกอุปกรณ์หนึ่ง</p>
 <div class="tip">บนมือถือ หน้าจอจะเปลี่ยนเป็นคอลัมน์เดียว แต่แท็บและปุ่มยังเหมือนเดิม</div>
+<div class="tip">ปุ่ม <kbd>Contact us</kbd> ที่มุมขวาล่างของหน้า Home ใช้ส่งข้อความถึงเจ้าของเว็บ (ไม่เกิน 250 ตัวอักษร)</div>
 """))
 
 # ---------------------------------------------------------------- 3
@@ -81,7 +83,7 @@ C.append(("ch3", "Card List", "Card List (รายการการ์ด)", f
 <p>The <b>Sort</b> buttons order the list by a skill value (Charge, Draw, Bind and others). <kbd>Stats / Sort</kbd> orders it by card stats. Press a button again to reverse the order.</p>
 <h3>Card details</h3>
 <p>Click a card to open its details: the picture, the stats, the skills and the card text in Japanese and English.</p>
-{box("Report a card problem", "<p>The red <kbd>Report</kbd> button in the card details sends a note to the site owner when a card's text or behaviour is wrong. See Chapter 8.</p>")}
+{box("Report a card problem", "<p>The red <kbd>Report</kbd> button in the card details sends a note to the site owner when a card's text or behaviour is wrong. See Chapter 7.</p>")}
 <div class="tip">The line under the filters shows how many cards match, for example “8,283 of 8,283 cards”.</div>
 """, f"""
 <p>Card List แสดงการ์ดทุกใบ และให้คุณกรองรายการจนเจอการ์ดที่ต้องการ</p>
@@ -95,7 +97,7 @@ C.append(("ch3", "Card List", "Card List (รายการการ์ด)", f
 <p>ปุ่ม <b>Sort</b> เรียงรายการตามค่าสกิล (Charge, Draw, Bind และอื่น ๆ) ส่วน <kbd>Stats / Sort</kbd> เรียงตามค่าสถานะของการ์ด กดปุ่มเดิมอีกครั้งเพื่อกลับลำดับ</p>
 <h3>รายละเอียดการ์ด</h3>
 <p>คลิกที่การ์ดเพื่อเปิดรายละเอียด: รูป ค่าสถานะ สกิล และข้อความการ์ดภาษาญี่ปุ่นและภาษาอังกฤษ</p>
-{box("แจ้งปัญหาของการ์ด", "<p>ปุ่มสีแดง <kbd>Report</kbd> ในหน้ารายละเอียดการ์ด ใช้ส่งข้อความถึงเจ้าของเว็บเมื่อข้อความหรือการทำงานของการ์ดไม่ถูกต้อง ดูบทที่ 8</p>")}
+{box("แจ้งปัญหาของการ์ด", "<p>ปุ่มสีแดง <kbd>Report</kbd> ในหน้ารายละเอียดการ์ด ใช้ส่งข้อความถึงเจ้าของเว็บเมื่อข้อความหรือการทำงานของการ์ดไม่ถูกต้อง ดูบทที่ 7</p>")}
 <div class="tip">บรรทัดใต้ตัวกรองแสดงจำนวนการ์ดที่ตรงเงื่อนไข เช่น “8,283 of 8,283 cards”</div>
 """))
 
@@ -115,10 +117,10 @@ C.append(("ch4", "Deck Builder", "Deck Builder (จัดเด็ค)", f"""
 <h3>Other buttons</h3>
 <div class="tw"><table><tr><th>Button</th><th>What it does</th></tr>
 <tr><td><kbd>How to use</kbd></td><td>Opens the built-in guide (in Thai)</td></tr>
-<tr><td><kbd>Template</kbd></td><td>Chooses how the deck image is laid out: the full deck, or characters only</td></tr>
+<tr><td><kbd>Template</kbd></td><td>Builds a deck step by step (a full deck, or the 30 characters), or puts a ready-made Basic deck in a slot. Each card list has a small filter: Faction, Factor, Cost, Icon.</td></tr>
 <tr><td><kbd>Sleeve</kbd></td><td>Sets this deck's card back for the Game Table, from an image you choose</td></tr>
 <tr><td><kbd>Clear</kbd></td><td>Empties the open deck. Press it twice to confirm.</td></tr>
-<tr><td><kbd>Account</kbd></td><td>Opens the Account page (Chapter 6)</td></tr></table></div>
+<tr><td><kbd>Account</kbd></td><td>Opens the Account page (Chapter 5)</td></tr></table></div>
 """, f"""
 <p>Deck Builder คือที่ใส่การ์ดลงในเด็ค เด็คจะถูกบันทึกเองระหว่างที่คุณจัด</p>
 <figure class="shot full"><img src="shot-deck.jpg" alt="Deck Builder: แถบเครื่องมือ ตัวนับการ์ด และ 6 คอลัมน์ที่ยังว่าง" width="1280" height="800"><figcaption>Deck Builder ตอนเด็คยังว่าง แถบเครื่องมือคือแถวที่เริ่มด้วยรายการหน้าและช่องเด็ค</figcaption></figure>
@@ -134,49 +136,10 @@ C.append(("ch4", "Deck Builder", "Deck Builder (จัดเด็ค)", f"""
 <h3>ปุ่มอื่น ๆ</h3>
 <div class="tw"><table><tr><th>ปุ่ม</th><th>ทำอะไร</th></tr>
 <tr><td><kbd>How to use</kbd></td><td>เปิดคู่มือที่อยู่ในเว็บ (ภาษาไทย)</td></tr>
-<tr><td><kbd>Template</kbd></td><td>เลือกรูปแบบของรูปเด็ค: ทั้งเด็ค หรือเฉพาะ Character</td></tr>
+<tr><td><kbd>Template</kbd></td><td>จัดเด็คทีละขั้นตอน (ทั้งเด็ค หรือ Character 30 ใบ) หรือใส่ Basic deck สำเร็จรูปลงในช่อง รายการการ์ดแต่ละขั้นมีตัวกรองขนาดเล็ก: Faction, Factor, Cost, Icon</td></tr>
 <tr><td><kbd>Sleeve</kbd></td><td>ตั้งหลังการ์ดของเด็คนี้สำหรับ Game Table จากรูปที่คุณเลือก</td></tr>
 <tr><td><kbd>Clear</kbd></td><td>ล้างเด็คที่เปิดอยู่ ต้องกด 2 ครั้งเพื่อยืนยัน</td></tr>
-<tr><td><kbd>Account</kbd></td><td>เปิดหน้า Account (บทที่ 6)</td></tr></table></div>
-"""))
-
-# ---------------------------------------------------------------- 5
-C.append(("ch5", "Import, Export and Print Preview", "Import, Export และ Print Preview", f"""
-<p><kbd>Export</kbd> takes a deck out of the site as a picture, as text, or as pages to print. <kbd>Import</kbd> brings a text list back in.</p>
-<h3>Export</h3>
-<p>Press <kbd>Export</kbd>. At the top of the window choose <b>This deck</b> or <b>All decks</b>, then one of three formats.</p>
-<h4>Image (.jpg)</h4>
-<p>One picture of the whole deck, with its name and the number of cards of each type. Press <kbd>Download .jpg</kbd>, or right-click the preview and copy the image to paste it in a chat.</p>
-<h4>List (text)</h4>
-<p>The deck as a text list. Press <kbd>Copy</kbd> or <kbd>Download .txt</kbd>. Keep this list if you want to import the deck later.</p>
-<h4>Print Preview</h4>
-<p>Cards laid out at real size on A4 pages, ready to print and cut. It works for <b>This deck</b> only.</p>
-{box("Print Preview needs a login", "<p>Only a logged-in player can use Print Preview. Without a login, the window shows a notice and a <kbd>Log in</kbd> button. After logging in, open Export again.</p>")}
-<ol class="steps"><li>Tick the cards you want to print. All are ticked at first; <kbd>All</kbd> and <kbd>None</kbd> tick or clear every box.</li><li>Choose 300 dpi, or 200 dpi for smaller files.</li><li>Press <kbd>Make the pages</kbd>, then download one <b>.pdf</b>, or the pages as <b>.png</b>.</li></ol>
-<p>Each ticked card is printed as many times as it is in the deck, at 59 × 86 mm. A page is A4 portrait with 9 cards, 1 mm apart, each with its own cut outline. The whole card picture is printed; nothing is cropped.</p>
-{box("Print at real size", "<p>In the print window choose 100% or “Actual size”. “Fit to page” makes the cards smaller than 59 × 86 mm.</p>", "gold")}
-<h3>Import</h3>
-<ol class="steps"><li>Press <kbd>Import</kbd>.</li><li>Paste a list, or press <kbd>Choose .txt file</kbd> and pick a file you exported.</li><li>Press <kbd>Import</kbd>. The list replaces the open deck. A list of several decks fills several slots, and the site asks before it overwrites a slot that is not empty.</li></ol>
-<p>You can also write a list by hand. Put the category in square brackets, then one card per line as <code>number x series code card number</code>. A line the site cannot read is skipped, and the site tells you.</p>
-<p><code>[Character]</code><br><code>4 x A3-01 0035</code><br><code>[Fast]</code><br><code>3 x A3-01 0022</code></p>
-""", f"""
-<p><kbd>Export</kbd> นำเด็คออกจากเว็บเป็นรูปภาพ เป็นข้อความ หรือเป็นหน้ากระดาษสำหรับพิมพ์ ส่วน <kbd>Import</kbd> นำรายการข้อความกลับเข้ามา</p>
-<h3>Export</h3>
-<p>กด <kbd>Export</kbd> ที่ด้านบนของหน้าต่างให้เลือก <b>This deck</b> หรือ <b>All decks</b> แล้วเลือก 1 ใน 3 รูปแบบ</p>
-<h4>Image (.jpg)</h4>
-<p>รูปเดียวของทั้งเด็ค พร้อมชื่อเด็คและจำนวนการ์ดแต่ละประเภท กด <kbd>Download .jpg</kbd> หรือคลิกขวาที่ภาพตัวอย่างแล้วคัดลอกรูปไปวางในแชต</p>
-<h4>List (text)</h4>
-<p>เด็คในรูปแบบรายการข้อความ กด <kbd>Copy</kbd> หรือ <kbd>Download .txt</kbd> เก็บรายการนี้ไว้หากต้องการ Import เด็คกลับมาภายหลัง</p>
-<h4>Print Preview</h4>
-<p>จัดวางการ์ดขนาดจริงบนกระดาษ A4 พร้อมพิมพ์และตัด ใช้ได้กับ <b>This deck</b> เท่านั้น</p>
-{box("Print Preview ต้อง Log in", "<p>เฉพาะผู้เล่นที่ Log in แล้วเท่านั้นที่ใช้ Print Preview ได้ หากยังไม่ได้ Log in หน้าต่างจะแสดงข้อความแจ้งและปุ่ม <kbd>Log in</kbd> เมื่อ Log in แล้วให้เปิด Export อีกครั้ง</p>")}
-<ol class="steps"><li>ติ๊กเลือกการ์ดที่ต้องการพิมพ์ ตอนแรกจะติ๊กไว้ทุกใบ ปุ่ม <kbd>All</kbd> และ <kbd>None</kbd> ใช้ติ๊กหรือล้างทุกช่อง</li><li>เลือก 300 dpi หรือ 200 dpi หากต้องการไฟล์ที่เล็กลง</li><li>กด <kbd>Make the pages</kbd> แล้วดาวน์โหลดเป็น <b>.pdf</b> ไฟล์เดียว หรือเป็น <b>.png</b> ทีละหน้า</li></ol>
-<p>การ์ดที่ติ๊กไว้แต่ละใบจะถูกพิมพ์ตามจำนวนที่อยู่ในเด็ค ขนาด 59 × 86 มม. หนึ่งหน้าเป็น A4 แนวตั้ง มีการ์ด 9 ใบ ห่างกัน 1 มม. แต่ละใบมีเส้นตัดของตัวเอง รูปการ์ดถูกพิมพ์ทั้งรูป ไม่มีการครอป</p>
-{box("พิมพ์ที่ขนาดจริง", "<p>ในหน้าต่างพิมพ์ให้เลือก 100% หรือ “Actual size” หากเลือก “Fit to page” การ์ดจะเล็กกว่า 59 × 86 มม.</p>", "gold")}
-<h3>Import</h3>
-<ol class="steps"><li>กด <kbd>Import</kbd></li><li>วางรายการ หรือกด <kbd>Choose .txt file</kbd> แล้วเลือกไฟล์ที่ Export ไว้</li><li>กด <kbd>Import</kbd> รายการจะแทนที่เด็คที่เปิดอยู่ หากรายการมีหลายเด็คจะถูกใส่ลงหลายช่อง และเว็บจะถามก่อนเขียนทับช่องที่ไม่ว่าง</li></ol>
-<p>คุณเขียนรายการเองก็ได้ ใส่ชื่อประเภทในวงเล็บเหลี่ยม แล้วตามด้วยการ์ดบรรทัดละใบในรูปแบบ <code>จำนวน x รหัสซีรีส์ เลขการ์ด</code> บรรทัดที่เว็บอ่านไม่ออกจะถูกข้าม และเว็บจะแจ้งให้ทราบ</p>
-<p><code>[Character]</code><br><code>4 x A3-01 0035</code><br><code>[Fast]</code><br><code>3 x A3-01 0022</code></p>
+<tr><td><kbd>Account</kbd></td><td>เปิดหน้า Account (บทที่ 5)</td></tr></table></div>
 """))
 
 # ---------------------------------------------------------------- 6
@@ -226,11 +189,11 @@ C.append(("ch7", "Game Table", "Game Table (โต๊ะเล่นเกม)",
 <h4>Campaign</h4>
 <p>Play your deck against a prepared bot deck. Choose Easy, Medium, Hard or Hell, or <b>Random Opponent</b>. A coin toss decides who goes first. <b>Campaign Design</b> lets you propose a deck and how its bot should play.</p>
 <h4>Online</h4>
-<p>Type your name, choose a deck and the number of players, then press <kbd>Create a room</kbd> and give the room code to your friends. To join, type the code you were given. <kbd>Test room on this computer</kbd> opens a room between two tabs of the same browser.</p>
+<p>Type your name and choose a deck. <b>Rooms</b> lists the 5 latest rooms. On each one press <kbd>Player</kbd> to join the game (while a seat is free) or <kbd>Viewer</kbd> to watch it — a viewer needs no deck. <kbd>Quick match</kbd> joins, as a player, the room that has waited longest (it opens a room for you when none is waiting).</p><p>To host, choose the number of players and press <kbd>Create a room</kbd>. Every room is public and shows in Rooms until the game is over or you leave. A room code still works too: give it to your friends, or type the one you were given. <kbd>Test room on this computer</kbd> opens a room between two tabs of the same browser.</p>
 <h3>During a game</h3>
 <p>A turn runs Draw → Active → Main → Charge → Discard. The table highlights what you may do, and greys out what you may not, with the reason.</p>
-<ul><li><b>Resolve list</b>: declarations wait here. Each player passes or responds; when everyone has passed, the newest declaration resolves.</li><li><b>Player options</b> (⚙): card size, Hold and Game Situation.</li><li><b>Game options</b> (⚑): Undo and Redo for the table, Game Situation, and table rules.</li><li><b>Hand</b>: click the header to look at it; a button sorts it.</li><li><b>Replay</b>: save the game as a file. It holds hidden cards, so share it after the game.</li></ul>
-{box("Not every card is automatic", "<p>Of 8,283 cards, 8,029 are carried out by the table. 108 are <b>partly</b> automatic: a clause is left to the players. 146 are <b>manual</b>: the players carry out the text themselves.</p><p><b>Card rule coverage</b>, linked at the top of the lobby, shows the status of every card.</p>", "blue")}
+<ul><li><b>Resolve list</b>: declarations wait here. Each player passes or responds; when everyone has passed, the newest declaration resolves. After 1.5 seconds of waiting the box turns pastel red when the game waits for you, and pastel blue when it waits for another player.</li><li><b>Player options</b> (⚙): card size, Hold and Game Situation.</li><li><b>Game options</b> (⚑): Undo and Redo for the table, Game Situation, and table rules.</li><li><b>Hand</b>: click the header to look at it; a button sorts it. The 🎨 button sets its style: pinned to the screen or the field, at the bottom or as a side bar on the left or right, and how see-through it is.</li><li><b>Hide menu</b>: at the top of the side panel; it hides the site's banner and tabs so the table fills the window. <b>Show menu</b> brings them back.</li><li><b>Replay</b>: save the game as a file. It holds hidden cards, so share it after the game.</li></ul>
+{box("Not every card is automatic", "<p>Of 8,283 cards, @AUTO are carried out by the table. @PART are <b>partly</b> automatic: a clause is left to the players. @MAN are <b>manual</b>: the players carry out the text themselves.</p><p><b>Card rule coverage</b>, linked at the top of the lobby, shows the status of every card.</p>", "blue")}
 """, f"""
 <p>Game Table ใช้เล่นเกมด้วยเด็คของคุณ ระบบจะเดินลำดับเทิร์น ตรวจ Cost และ Timing และทำเอฟเฟกต์ของการ์ดให้</p>
 <figure class="shot full"><img src="shot-tablepage.jpg" alt="หน้า Lobby ของ Game Table: รูปผู้เล่น กฎของเกม Solo และ Online" width="1280" height="800"><figcaption>หน้า Lobby เลือกรูป กฎของเกม และวิธีเล่น</figcaption></figure>
@@ -250,11 +213,11 @@ C.append(("ch7", "Game Table", "Game Table (โต๊ะเล่นเกม)",
 <h4>Campaign</h4>
 <p>เล่นเด็คของคุณกับเด็คบอทที่เตรียมไว้ เลือกระดับ Easy, Medium, Hard หรือ Hell หรือเลือก <b>Random Opponent</b> ระบบจะโยนเหรียญเพื่อตัดสินว่าใครเริ่มก่อน ส่วน <b>Campaign Design</b> ใช้เสนอเด็คและวิธีเล่นของบอท</p>
 <h4>Online</h4>
-<p>พิมพ์ชื่อ เลือกเด็คและจำนวนผู้เล่น แล้วกด <kbd>Create a room</kbd> จากนั้นส่งรหัสห้องให้เพื่อน หากต้องการเข้าร่วม ให้พิมพ์รหัสที่ได้รับ ปุ่ม <kbd>Test room on this computer</kbd> เปิดห้องระหว่าง 2 แท็บของเบราว์เซอร์เดียวกัน</p>
+<p>พิมพ์ชื่อและเลือกเด็ค ส่วน <b>Rooms</b> แสดงห้องที่สร้างล่าสุด 5 ห้อง ในแต่ละห้องกด <kbd>Player</kbd> เพื่อเข้าเล่น (เมื่อยังมีที่นั่งว่าง) หรือกด <kbd>Viewer</kbd> เพื่อเข้าชม — ผู้ชมไม่ต้องมีเด็ค ปุ่ม <kbd>Quick match</kbd> จะเข้าเล่นในห้องที่รอนานที่สุด (ถ้าไม่มีห้องรออยู่ ระบบจะเปิดห้องให้คุณ)</p><p>หากต้องการเป็นเจ้าของห้อง ให้เลือกจำนวนผู้เล่นแล้วกด <kbd>Create a room</kbd> ทุกห้องเป็นห้องสาธารณะและจะแสดงใน Rooms จนกว่าเกมจะจบหรือคุณออกจากห้อง รหัสห้องยังใช้ได้เหมือนเดิม: ส่งให้เพื่อน หรือพิมพ์รหัสที่ได้รับ ปุ่ม <kbd>Test room on this computer</kbd> เปิดห้องระหว่าง 2 แท็บของเบราว์เซอร์เดียวกัน</p>
 <h3>ระหว่างเล่น</h3>
 <p>หนึ่งเทิร์นเดินตามลำดับ Draw → Active → Main → Charge → Discard โต๊ะจะไฮไลต์สิ่งที่ทำได้ และทำสีเทากับสิ่งที่ทำไม่ได้พร้อมบอกเหตุผล</p>
-<ul><li><b>Resolve list</b>: การประกาศจะรออยู่ที่นี่ ผู้เล่นแต่ละคนเลือกผ่านหรือตอบโต้ เมื่อทุกคนผ่านแล้ว การประกาศล่าสุดจะถูก Resolve</li><li><b>Player options</b> (⚙): ขนาดการ์ด Hold และ Game Situation</li><li><b>Game options</b> (⚑): Undo และ Redo ของโต๊ะ Game Situation และกฎของโต๊ะ</li><li><b>Hand</b>: คลิกที่หัวข้อเพื่อดูการ์ดในมือ มีปุ่มสำหรับเรียงการ์ด</li><li><b>Replay</b>: บันทึกเกมเป็นไฟล์ ไฟล์นี้มีการ์ดที่ซ่อนอยู่ จึงควรแชร์หลังเกมจบ</li></ul>
-{box("การ์ดไม่ได้อัตโนมัติทุกใบ", "<p>จากการ์ด 8,283 ใบ โต๊ะทำให้อัตโนมัติ 8,029 ใบ มี 108 ใบที่อัตโนมัติ<b>บางส่วน</b> คือมีบางประโยคที่ผู้เล่นต้องทำเอง และ 146 ใบเป็นแบบ <b>Manual</b> คือผู้เล่นทำตามข้อความการ์ดเอง</p><p>ลิงก์ <b>Card rule coverage</b> ที่ด้านบนของหน้า Lobby แสดงสถานะของการ์ดทุกใบ</p>", "blue")}
+<ul><li><b>Resolve list</b>: การประกาศจะรออยู่ที่นี่ ผู้เล่นแต่ละคนเลือกผ่านหรือตอบโต้ เมื่อทุกคนผ่านแล้ว การประกาศล่าสุดจะถูก Resolve เมื่อรอเกิน 1.5 วินาที กล่องจะเป็นสีแดงพาสเทลถ้าเกมกำลังรอคุณ และเป็นสีฟ้าพาสเทลถ้ากำลังรอผู้เล่นคนอื่น</li><li><b>Player options</b> (⚙): ขนาดการ์ด Hold และ Game Situation</li><li><b>Game options</b> (⚑): Undo และ Redo ของโต๊ะ Game Situation และกฎของโต๊ะ</li><li><b>Hand</b>: คลิกที่หัวข้อเพื่อดูการ์ดในมือ มีปุ่มสำหรับเรียงการ์ด ปุ่ม 🎨 ใช้ตั้งรูปแบบของมือ: ตรึงกับหน้าจอหรือกับสนาม วางด้านล่างหรือเป็นแถบด้านซ้าย/ขวา และปรับความโปร่งใส</li><li><b>Hide menu</b>: อยู่ด้านบนของแผงด้านข้าง ใช้ซ่อนแบนเนอร์และแท็บของเว็บเพื่อให้โต๊ะเต็มหน้าต่าง กด <b>Show menu</b> เพื่อแสดงกลับ</li><li><b>Replay</b>: บันทึกเกมเป็นไฟล์ ไฟล์นี้มีการ์ดที่ซ่อนอยู่ จึงควรแชร์หลังเกมจบ</li></ul>
+{box("การ์ดไม่ได้อัตโนมัติทุกใบ", "<p>จากการ์ด 8,283 ใบ โต๊ะทำให้อัตโนมัติ @AUTO ใบ มี @PART ใบที่อัตโนมัติ<b>บางส่วน</b> คือมีบางประโยคที่ผู้เล่นต้องทำเอง และ @MAN ใบเป็นแบบ <b>Manual</b> คือผู้เล่นทำตามข้อความการ์ดเอง</p><p>ลิงก์ <b>Card rule coverage</b> ที่ด้านบนของหน้า Lobby แสดงสถานะของการ์ดทุกใบ</p>", "blue")}
 """))
 
 # ---------------------------------------------------------------- 8
@@ -326,7 +289,7 @@ C.append(("ch10", "Glossary", "อภิธานศัพท์", """
 <tr><td><b>Category</b></td><td>The type of a card: Character, Break, Fast, Project or Permanent</td></tr>
 <tr><td><b>Main factor</b></td><td>The faction that the deck's Name-level cards ask for most</td></tr>
 <tr><td><b>Card code</b></td><td>The series code and number of a card, such as <code>A3-01 0035</code></td></tr>
-<tr><td><b>Template</b></td><td>The layout used for the exported deck image</td></tr>
+<tr><td><b>Template</b></td><td>A step-by-step guide that builds a deck in the Deck Builder</td></tr>
 <tr><td><b>Sleeve</b></td><td>A deck's card back on the Game Table</td></tr>
 <tr><td><b>Lobby</b></td><td>The first screen of the Game Table, where a game is set up</td></tr>
 <tr><td><b>Room code</b></td><td>The code that lets other players join an online game</td></tr>
@@ -341,7 +304,7 @@ C.append(("ch10", "Glossary", "อภิธานศัพท์", """
 <tr><td><b>Category</b></td><td>ประเภทของการ์ด: Character, Break, Fast, Project หรือ Permanent</td></tr>
 <tr><td><b>Main factor</b></td><td>ฝ่ายที่การ์ดระดับ Name ของเด็คต้องการมากที่สุด</td></tr>
 <tr><td><b>Card code</b></td><td>รหัสซีรีส์และเลขการ์ด เช่น <code>A3-01 0035</code></td></tr>
-<tr><td><b>Template</b></td><td>รูปแบบการจัดวางของรูปเด็คที่ Export</td></tr>
+<tr><td><b>Template</b></td><td>ตัวช่วยจัดเด็คทีละขั้นตอนใน Deck Builder</td></tr>
 <tr><td><b>Sleeve</b></td><td>หลังการ์ดที่แสดงบน Game Table</td></tr>
 <tr><td><b>Lobby</b></td><td>หน้าแรกของ Game Table ที่ใช้ตั้งค่าเกม</td></tr>
 <tr><td><b>Room code</b></td><td>รหัสที่ให้ผู้เล่นคนอื่นเข้าร่วมเกมออนไลน์</td></tr>
@@ -352,9 +315,11 @@ C.append(("ch10", "Glossary", "อภิธานศัพท์", """
 <tr><td><b>Replay</b></td><td>ไฟล์ที่เก็บเกมทั้งเกมไว้เพื่อเปิดดูอีกครั้ง</td></tr></table></div>
 """))
 
-def make(out, ver, date):
-    """Write the User Manual page of the site (build.py: dist/…/manual.html)."""
-    chapters = [(cid, te, tt, he.replace("@VER", ver), ht.replace("@VER", ver)) for cid, te, tt, he, ht in C]
+def make(out, ver, date, counts=None):
+    """Write the User Manual page of the site (build.py: dist/…/manual.html). counts = {auto, partial, manual}: the card statuses of this build."""
+    n = dict({"auto": 0, "partial": 0, "manual": 0}, **(counts or {}))
+    fill = lambda h: h.replace("@VER", ver).replace("@AUTO", f"{n['auto']:,}").replace("@PART", f"{n['partial']:,}").replace("@MAN", f"{n['manual']:,}")
+    chapters = [("ch%d" % i, te, tt, fill(he), fill(ht)) for i, (cid, te, tt, he, ht) in enumerate(C, 1)]   # ids follow the chapter numbers
     return build(out, "User Manual · Aquarian Age Thailand Fan-site", "USER MANUAL", "คู่มือการใช้งาน",
                  "Card List · Deck Builder · Account · Game Table", "Card List · Deck Builder · Account · Game Table",
                  f"Site version {ver} · {date}",

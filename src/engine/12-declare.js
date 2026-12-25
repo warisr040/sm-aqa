@@ -28,8 +28,9 @@
   /** Own Controlled Characters. */
   AA4.controlledOf = (S, seat) => AA4.charsOf(S, seat).filter(chId => AA4.isControlled(S.chars[chId]));
   const powerOf = (S, chs) => chs.reduce((n, chId) => n + S.chars[chId].power.length, 0);
-  /** A name-level card's personal name already on the field (except on character `except`)? */
-  AA4.nameOnField = (S, db, name, except, info) => !!name && !(info && info.multiName) && Object.values(S.chars).some(ch => ch.id !== except && ch.stack.some(id => (db.card(S.cards[id].key) || {}).name === name) && !(ch.perm.length && AA4.charStats(S, db, ch.id).sameNameMulti));   // A3-09 1316 (Revise#253): "…同じネームを持つキャラクターは、2体以上同時に場に存在できる"
+  /** A name-level card's personal name already on the field (except on character `except`)? A token made from a card (ヒマワリ, コウモリ …) has the
+      token's name only, whatever card it is made of (Revise#450, the report on 3614 日向 葵). */
+  AA4.nameOnField = (S, db, name, except, info) => !!name && !(info && info.multiName) && Object.values(S.chars).some(ch => ch.id !== except && !S.modifiers.some(m => m.key === "token" && m.to && m.to.ch === ch.id) && ch.stack.some(id => (db.card(S.cards[id].key) || {}).name === name) && !(ch.perm.length && AA4.charStats(S, db, ch.id).sameNameMulti));   // A3-09 1316 (Revise#253): "…同じネームを持つキャラクターは、2体以上同時に場に存在できる"
   /** Required factor (Revise#014): at least N Controlled Characters of that faction, for each faction of the factor. */
   AA4.firstInMain = (S, seat, type) => S.turn.phase === "main" && !(S.players[seat].mainCount && S.players[seat].mainCount.turn === S.turn.number && S.players[seat].mainCount[type]);
   /** The factors a player has now, per faction (Pack, Revise#306 — shown in the hand bar): Controlled Characters of that faction + their factor bonuses + "全ての勢力のファクターをX得る". */
@@ -87,10 +88,11 @@
     if (!ch) return "The character is gone";
     const b = binf || AA4.cardInfo(S, db, cardId), st = AA4.charStats(S, db, chId);
     if (st.noBreakByOpp && seat !== ch.owner) return "Other players can't set Break cards on it now";   // A3-24 3583 (Revise#170)
-    const rule0 = S.cards[cardId] && S.cards[cardId].noRule ? {} : b.breakRule || {};
+    const condOff = AA4.allMods(S, db).some(m => m.key === "breakCondOff" && m.value && m.value.faction === b.faction && AA4.modAppliesToSeat(S, m, seat) && AA4.modOn(S, db, m));   // "≪WIZ-DOMのブレイクカード≫は、ブレイク条件を無視してセット宣言可能" (世界, Revise#448)
+    const rule0 = (S.cards[cardId] && S.cards[cardId].noRule) || condOff ? {} : b.breakRule || {};
     if (ch.owner !== seat && ch.power.length && !(rule0.powerUnnamed && !st.named) && !st.breakWithPower) return "An opponent's character with power cards can't be broken";   // 3610 (Revise#152): "パワーカードのセットされているネームレベルでないキャラクターをブレイク可能"
     if (st.untargetable.some(u => !u.from || u.from === "Break")) return "It can't be chosen";
-    const rule = S.cards[cardId] && S.cards[cardId].noRule ? {} : b.breakRule || {};   // noRule: "…ブレイク条件を無視して…セット宣言可能" (Revise#143)   // 【…のみブレイク可能】 etc., compiled by tools/rules_compile.py
+    const rule = (S.cards[cardId] && S.cards[cardId].noRule) || condOff ? {} : b.breakRule || {};   // noRule: "…ブレイク条件を無視して…セット宣言可能" (Revise#143)   // 【…のみブレイク可能】 etc., compiled by tools/rules_compile.py
     if (rule.onlyName && st.name !== rule.onlyName && !st.alsoNames.includes(rule.onlyName)) return `Only “${rule.onlyName}” can be broken with this card`;
     if (rule.onlyJp && !ch.stack.some(id => ((db.card(S.cards[id].key) || {}).jp || "").replace(/\s+/g, "") === rule.onlyJp)) return `Only “${rule.onlyJp}” can be broken with this card`;   // Revise#157: a card name
     if (rule.stackJp && !rule.stackJp.every(j => ch.stack.some(id => ((db.card(S.cards[id].key) || {}).jp || "").replace(/\s+/g, "") === j))) return `Only a character made of ${rule.stackJp.map(j => "「" + j + "」").join(" and ")}`;   // PR336 (Revise#157)
@@ -115,7 +117,9 @@
     return null;
   };
   /** "あなたの対戦相手のテリトリーにキャラクターがいて、あなたの支配エリアにキャラクターがいない場合" */
-  AA4.freeIfOk = (S, db, seat, f) => (!f.oppNamed || Object.values(S.chars).some(c => c.owner !== seat && AA4.charStats(S, db, c.id).named)) && (!f.oppBroken || Object.values(S.chars).some(c => c.owner !== seat && AA4.charStats(S, db, c.id).broken)) && (!f.oppHasChars || Object.values(S.chars).some(c => c.owner !== seat)) && (!f.youNoControlled || !AA4.controlledOf(S, seat).length) && (!f.cond || AA4.checkCond(S, db, f.cond, { seat }))
+  /** "場に全ての勢力のキャラクターがいる": a character of each of the six factions is on the field (anyone's, any area) — A3-20 2763, Revise#449 */
+  AA4.allFactionsOnField = (S, db) => { const on = new Set(Object.keys(S.chars).map(id => AA4.charStats(S, db, id).faction)); return AA4.FACTIONS.every(f => on.has(f.name)); };
+  AA4.freeIfOk = (S, db, seat, f) => (!f.allFactions || AA4.allFactionsOnField(S, db)) && (!f.oppNamed || Object.values(S.chars).some(c => c.owner !== seat && AA4.charStats(S, db, c.id).named)) && (!f.oppBroken || Object.values(S.chars).some(c => c.owner !== seat && AA4.charStats(S, db, c.id).broken)) && (!f.oppHasChars || Object.values(S.chars).some(c => c.owner !== seat)) && (!f.youNoControlled || !AA4.controlledOf(S, seat).length) && (!f.cond || AA4.checkCond(S, db, f.cond, { seat }))
     && (!f.oppControls || AA4.living(S).filter(o => o !== seat).some(o => Object.values(S.chars).filter(c => c.owner === o && AA4.isControlled(c) && AA4.charStats(S, db, c.id).faction === f.oppControls.faction).length >= (f.oppControls.n || 1)));   // n: "…を3体以上支配している場合" (A4-03 0411, Revise#283): one opponent   // "あなたの対戦相手がイレイザーのキャラクターを支配している場合"
   AA4.breakTargets = (S, db, seat, cardId, force, binf) => Object.keys(S.chars).filter(chId => !AA4.breakReason(S, db, seat, cardId, chId, force, binf));
   /** May this Break card be set straight to the field (Revise#017)? From the card, or a Placement Rule modifier. */
@@ -138,7 +142,8 @@
       const c = S.cards[it.card];
       const fromDmg = c && p.zones.damage.includes(it.card) && AA4.dmgPlayable(S, db, seat, it.card);   // "このカードがあなたのダメージ置き場にある場合、…手札にあるカードと同様に使用宣言可能" (Revise#124)
       const via = c && S.effDecl && S.effDecl.seat === seat && S.effDecl.card === it.card ? S.effDecl : null;   // declared by an effect (Q#38, Revise#142): "…を、コストを支払ってこのキャラクターにセット宣言可能"
-      if (!c || !(p.zones.hand.includes(it.card) || fromDmg || (via && (via.zones || ["hand"]).includes(c.place.z)))) return { reason: "Choose a card from your hand" };
+      const fromDeck = c && p.zones.deck.includes(it.card) && AA4.deckPlayable(S, db, seat, it.card);   // 世界 with 4 in effect (Revise#449): a WIZ-DOM card of your deck, once a turn, as if it were in your hand
+      if (!c || !(p.zones.hand.includes(it.card) || fromDmg || fromDeck || (via && (via.zones || ["hand"]).includes(c.place.z)))) return { reason: "Choose a card from your hand" };
       let inf = db.card(c.key) || {};
       if (inf.onlyByJp && !(via && S.cards[via.card] && ((db.card(S.cards[via.card].key) || {}).jp || "").replace(/\s+/g, "") === inf.onlyByJp)) return { reason: `Only 「${inf.onlyByJp}」's effect can set this card` };   // EX0402 (Revise#161)
       if (inf.play && inf.play.oppTurnOnly && S.turn.player === seat) return { reason: "Only in an opponent's turn" };
@@ -215,6 +220,16 @@
       else if (inf.cost === "X" && xdef) { xMode = "def"; cost0 = X_FROM_TARGET(xdef) ? null : AA4.xFromDef(S, db, xdef, { seat, card: it.card }, []); }
       else if (inf.cost === "X" && it.x == null) { xMode = "free"; cost0 = null; }
       else cost0 = inf.cost === "X" ? it.x : +inf.cost || 0;
+      // "Xはセットするブレイクカードのコストに等しい" (1742 セラフィック・フェザー, Revise#448): X can only be the cost of a card the effect could set.
+      // One possible value → X is that value (0 too — it could not be paid as "X" before); several → the payment must be one of them.
+      let xAllowed = null;
+      { const sd = inf.cost === "X" && inf.play && (inf.play.steps || []).find(q => q.a === "effDecl" && q.costEq === "X");
+        if (sd && (xMode === "free" || (inf.cost === "X" && it.x != null && !xdef))) {
+          xAllowed = [...new Set((sd.zones || ["hand"]).flatMap(z => S.players[seat].zones[z] || []).filter(id => id !== it.card).map(id => db.card(S.cards[id].key) || {}).filter(c => (!sd.types || sd.types.includes(c.type)) && (!sd.icons || (c.icons || []).some(i => sd.icons.includes(i))) && typeof c.cost === "number").map(c => c.cost))].sort((x, y) => x - y);
+          if (!xAllowed.length) return { reason: "No card in your hand that this card could set (X = that card's cost)" };
+          if (it.x != null && xMode !== "free") { if (!xAllowed.includes(cost0)) return { reason: `X must be the cost of the card you will set: ${xAllowed.join(" or ")}` }; }
+          else if (xAllowed.length === 1) { xMode = "def"; cost0 = xAllowed[0]; xdef = null; }
+        } }
       if (cost0 != null && (!AA4.isInt(cost0) || cost0 < 0)) return { reason: "Choose X" };
       const notFirst = AA4.cardSelfLess(S, db, seat, inf);   // + EXPR038 (Revise#157): "場に“X”がいる場合、このカードの必要ファクターとコストは1ずつ減少する"   // "先攻以外のプレイヤーは、…必要ファクターとコストをNずつ減少させて" (Revise#129)
       const less = (inf.costLess ? AA4.xOf(S, db, inf.costLess, { seat, card: it.card }, []) : 0) + notFirst + (inf.costLessIf && AA4.checkCond(S, db, inf.costLessIf.cond, { seat, card: it.card }) ? inf.costLessIf.n : 0) - extraFast;   // Revise#259 / #265   // "このカードのコストは、あなたのダメージ置き場のカード枚数分減少する"
@@ -262,9 +277,11 @@
       } else if (inf.play && inf.play.target && inf.play.target.count !== "all") {
         spec = fastByT && inf.play.target.kind === "char" ? Object.assign({}, inf.play.target, { sel: Object.assign({}, inf.play.target.sel || {}, { name: fastByT }) }) : inf.play.target;
         if (tNarrow && spec.kind === "char") spec = Object.assign({}, spec, { sel: Object.assign({}, spec.sel || {}, tNarrow) });
-        if (!AA4.specHasTargets(S, db, spec, { seat, card: it.card, x: cost == null ? powerOf(S, payFrom) : cost })) return { reason: "No valid target" };
-      } else if (inf.play && !inf.play.target && AA4.groupEmpty(S, db, inf.play, { seat, card: it.card })) return { reason: "No valid target (nothing it would affect)" };
-      return { projFastTurn, cost, payFrom, spec, info: inf, xMode, xDef: xMode === "def" ? xdef : null, x: xMode === "def" ? cost0 : null, free: !!freeIf || !!(via && via.ignoreFactor) || !!(inf.play && inf.play.factorFreeIf && AA4.checkCond(S, db, inf.play.factorFreeIf, { seat, card: it.card })), altMill: altMill || millX || 0, fLess: nlN + tLess, useMod: nextFree ? nextFree.id : nextLess ? nextLess.id : null, discount: dsc && dsc.max ? dsc : null };
+        const anyIc = !!inf.play.declIcon && !(S.draft && S.draft.card === it.card && S.draft.icon !== undefined);   // its class is not named yet (Revise#431): a character with any class will do for now
+        let has; AA4._anyIcon = anyIc; try { has = AA4.specHasTargets(S, db, spec, { seat, card: it.card, x: cost == null ? powerOf(S, payFrom) : cost }); } finally { AA4._anyIcon = false; }
+        if (!has) return { reason: "No valid target" };
+      } else if (inf.play && !inf.play.target && !inf.play.declIcon && AA4.groupEmpty(S, db, inf.play, { seat, card: it.card })) return { reason: "No valid target (nothing it would affect)" };
+      return { projFastTurn, cost, payFrom, spec, info: inf, xAllowed, xMode, xDef: xMode === "def" ? xdef : null, x: xMode === "def" ? cost0 : null, free: !!freeIf || !!(via && via.ignoreFactor) || !!(inf.play && inf.play.factorFreeIf && AA4.checkCond(S, db, inf.play.factorFreeIf, { seat, card: it.card })), altMill: altMill || millX || 0, fLess: nlN + tLess, useMod: nextFree ? nextFree.id : nextLess ? nextLess.id : null, discount: dsc && dsc.max ? dsc : null };
     }
     if (it.kind === "effect") {
       const ch = S.chars[it.ch];
@@ -352,13 +369,14 @@
       const pl0 = it.kind === "effect" ? plan.ef || {} : it.card && it.kind === "set" ? (AA4.cardInfo(S, ctx.db, it.card) || {}).play || {} : {};
       const declX = !!pl0.declDiscardX, declN = +pl0.declDiscard || 0;
    // a Character card used as a Break card (M1a): a Break card until it leaves the field
-      S.draft = { id: AA4.newId(S, "x"), seat, kind: it.kind, card: it.card || null, ch: it.ch || null, i: it.i == null ? null : it.i, fromDmg: !!(it.card && S.players[seat].zones.damage.includes(it.card)),
+      S.draft = { id: AA4.newId(S, "x"), seat, kind: it.kind, card: it.card || null, ch: it.ch || null, i: it.i == null ? null : it.i, fromDmg: !!(it.card && S.players[seat].zones.damage.includes(it.card)), fromDeck: !!(it.card && S.players[seat].zones.deck.includes(it.card)),
         x: plan.xMode === "def" ? plan.x : it.x == null ? null : it.x, force: !!it.force || !!plan.free, target: it.target || null, boost: it.boost || 0,
         cost: plan.cost, payFrom: plan.payFrom, spec: plan.spec || null, paid: [], targets: [],
-        xMode: plan.xMode || null, xDef: plan.xDef || null, useMod: plan.useMod || null, fLess: plan.fLess || 0, extra: plan.extra || 0, free: !!plan.free, altMill: plan.altMill || 0, guardSet: !!plan.guardSet, asChar: !!plan.asChar, step: plan.xMode === "def" && plan.cost == null ? "target" : "pay" };   // X from the target: target first
+        xAllowed: plan.xAllowed || null, xMode: plan.xMode || null, xDef: plan.xDef || null, useMod: plan.useMod || null, fLess: plan.fLess || 0, extra: plan.extra || 0, free: !!plan.free, altMill: plan.altMill || 0, guardSet: !!plan.guardSet, asChar: !!plan.asChar, step: plan.xMode === "def" && plan.cost == null ? "target" : "pay" };   // X from the target: target first
       if (declX) S.draft.declX = true;
       if (declN) S.draft.declN = declN;
       if (+pl0.declDraw) S.draft.declDraw = +pl0.declDraw;
+      if (pl0.declIcon) S.draft.declIcon = true;   // "このカードの使用宣言時に、分類を1つ指定する" (Revise#431): named first, before the cost and the target
       if (+pl0.declMill) S.draft.declMill = +pl0.declMill;   // "このエフェクトの使用宣言時にあなたのデッキの上からカード3枚を捨て札する" (Revise#310)   // "このカードの使用宣言時に、≪あなた≫は1ドローする" (Revise#259)
       if (plan.discount) S.draft.discount = plan.discount;
       if (plan.projFastTurn) S.draft.projFastTurn = true;
@@ -399,9 +417,34 @@
     OPS.draftNext(ctx);
   };
   /** Move the draft on: pay (if cost) → target (if any) → done. */
+  /** The classes that may be named for a declaration (Revise#431): every class of the game; with a target ≪指定した分類を持つ…≫ only the
+      classes that leave a valid target. The classes of your own Controlled Characters come first, the most common first. */
+  AA4.declIconOptions = (S, db, d) => {
+    const all = [...new Set(db.all().flatMap(c => c.icons || []))].sort(), n = {}, keep = S.effIcon;
+    for (const id of AA4.controlledOf(S, d.seat)) for (const i of AA4.charStats(S, db, id).icons || []) n[i] = (n[i] || 0) + 1;
+    let ok = all;
+    if (d.spec && JSON.stringify(d.spec).includes("@effIcon")) {
+      try { ok = all.filter(ic => { S.effIcon = ic; AA4.touch && AA4.touch(S); return AA4.specHasTargets(S, db, d.spec, { seat: d.seat, ch: d.ch, card: d.card, x: d.cost }); }); } finally { S.effIcon = keep; AA4.touch && AA4.touch(S); }
+    }
+    ok.sort((x, y) => (n[y] || 0) - (n[x] || 0) || (x < y ? -1 : 1));
+    return { options: ok, labels: ok.map(i => i + (n[i] ? ` — ${n[i]} of your Controlled Characters` : "")) };
+  };
+  OPS.declIconGo = (ctx, op) => {
+    const S = ctx.S, d = S.draft; if (!d) return;
+    const ic = (op.answer || [])[0];
+    if (!ic) { AA4.enqueue(S, [{ op: "refund", why: "no class was named" }], true); return; }
+    d.icon = ic; S.effIcon = ic;
+    ctx.emit({ e: "note", text: `${S.players[d.seat].name} names the class ${ic}` });
+    OPS.draftNext(ctx);
+  };
   OPS.draftNext = ctx => {
     const S = ctx.S, d = S.draft;
     if (!d) return;
+    if (d.declIcon && d.icon === undefined) {   // "このカードの使用宣言時に、分類を1つ指定する" (Revise#431)
+      const o = AA4.declIconOptions(S, ctx.db, d);
+      if (!o.options.length) { AA4.enqueue(S, [{ op: "refund", why: "no class leaves a valid target" }], true); return; }
+      return AA4.ask(ctx, { seat: d.seat, kind: "pick", options: o.options, labels: o.labels, auto: false, reason: `${AA4.cardName(ctx.db.card(S.cards[d.card].key) || {})}: name a class (it is named now, when the card is declared)`, then: [{ op: "declIconGo" }] });
+    }
     if (d.discount && d.discountN == null) {   // "このカードの必要ファクターとコストは、…手札…1枚を捨て札するごとに、1ずつ減少する" (Revise#172): choose first
       const opts = AA4.discountCards(S, ctx.db, d.seat, d.card, (AA4.cardInfo(S, ctx.db, d.card).play || {}).discount || {});
       if (!opts.length) d.discountN = 0;
@@ -471,7 +514,8 @@
         for (const id of cards) { const c = S.cards[id]; if (!c || c.place.z !== "char" || c.place.role !== "power" || !d.payFrom.includes(c.place.ch)) return "Pay with power cards of the right character"; }
         return null;
       }
-      if (d.cost == null ? cards.length < 1 + (d.extra || 0) : cards.length !== d.cost) return d.cost == null ? `Cost X: pay at least ${1 + (d.extra || 0)} power card${d.extra ? "s" : ""} (X = the number paid${d.extra ? ` − ${d.extra}` : ""})` : `Pay exactly ${d.cost}`;
+      if (d.cost == null && d.xAllowed) { if (!d.xAllowed.includes(cards.length)) return `X must be the cost of the card you will set: pay ${d.xAllowed.join(" or ")}`; }
+      else if (d.cost == null ? cards.length < 1 + (d.extra || 0) : cards.length !== d.cost) return d.cost == null ? `Cost X: pay at least ${1 + (d.extra || 0)} power card${d.extra ? "s" : ""} (X = the number paid${d.extra ? ` − ${d.extra}` : ""})` : `Pay exactly ${d.cost}`;
       for (const id of cards) {
         const c = S.cards[id];
         if (!c || c.place.z !== "char" || c.place.role !== "power" || !d.payFrom.includes(c.place.ch)) return "Pay with power cards of the right character";
@@ -705,6 +749,7 @@
     { const i5 = d.kind === "set" && d.card && S.cards[d.card] ? ctx.db.card(S.cards[d.card].key) || {} : {};   // "…使用宣言されている場合、…使用宣言時にあなたは1ドローする" (0743, Revise#360)
       if (i5.declDrawIf && AA4.checkCond(S, ctx.db, i5.declDrawIf.cond, { seat: d.seat, card: d.card })) AA4.enqueue(S, [{ op: "draw", seat: d.seat, n: i5.declDrawIf.n }], true); }
     if (S.turn.phase === "main" && S.turn.player === d.seat) p.turnFlags.mainDeclared = true;
+    if (d.kind === "set" && d.card && d.fromDeck) { p.deckPlayTurn = S.turn.number; ctx.emit({ e: "note", text: `${p.name} declares a card from the deck (世界) — the deck is shuffled` }); AA4.enqueue(S, [{ op: "shuffle", seat: d.seat }]); }   // once in each turn; the deck was looked through
     if (d.kind === "set" && d.card && d.fromDmg) p.dmgPlayTurn = S.turn.number;   // "各ターンに1度だけ、あなたのダメージ置き場にある…カードを…使用宣言可能" (0982, Revise#348)
     if (d.kind === "set" && d.card && (ctx.db.card(S.cards[d.card].key) || {}).type === "Project") for (const m of S.modifiers.filter(m => m.key === "projFastNext" && m.src && m.src.seat === d.seat)) AA4.endMod(ctx, m.id);   // EP607: the next Project card only
     if (d.kind === "set" && d.card) { if (!p.usedTurn || p.usedTurn.turn !== S.turn.number) p.usedTurn = { turn: S.turn.number, keys: [] }; p.usedTurn.keys.push(S.cards[d.card].key); }   // EX0389 (Revise#161): "各ターンの最初に使用する…"
@@ -756,6 +801,7 @@
       if (d.guardSet) ops.push({ op: "guardSetGo", card: d.card, seat: d.seat });   // Q#41: no Resolve list — it enters and guards at once
       else {
       if (d.kind === "set") ops.push({ op: "move", card: d.card, to: { z: inf.type === "Fast" || inf.type === "Project" ? "special" : "declared", seat: d.seat } });
+      if (d.kind === "set" && inf.play && inf.play.onDeclare) ops.push({ op: "declEffect", seat: d.seat, card: d.card });   // "このカードの使用宣言時に、…を手札に加える" (世界, Revise#448)
       if (d.useMod && S.modifiers.some(m => m.id === d.useMod)) AA4.endMod(ctx, d.useMod);
       if (d.kind === "effect") (S.turn.effUsed = S.turn.effUsed || {})[d.card + "#" + d.i] = true;   // EP175: the free declaration is used up
       const fNext = d.kind === "set" && AA4.cardInfo(S, ctx.db, d.card).type !== "Character" ? S.modifiers.find(m => m.key === "factorIgnore" && m.value && m.value.next && AA4.modAppliesToSeat(S, m, d.seat)) : null;   // "あなたが次に使用宣言するカードの必要ファクターを無視して使用宣言可能" (PR262, Revise#199): used up by this card
@@ -764,7 +810,7 @@
         const i3 = AA4.cardInfo(S, ctx.db, d.card) || {}, fl = S.modifiers.filter(m => m.key === "factorLess" && m.value && m.value.next && AA4.modAppliesToSeat(S, m, d.seat) && (q => (!q.types || q.types.includes(i3.type)) && (q.named == null || !!i3.name === q.named) && (!q.works || AA4.worksOf(i3, q.works)) && (!q.notFaction || i3.faction !== q.notFaction))(m.value.sel || {}));
         if (fl.length) { for (const m of fl) AA4.endMod(ctx, m.id); d.free = true; }
       }
-      const item = { payChs: [...new Set((d.paid || []).map(x => x.ch))], endMain: !!d.endMain, id: d.id, kind: d.kind, seat: d.seat, card: d.card, ch: d.ch, i: d.i, x: d.kind === "effect" || inf.cost === "X" ? (d.x == null ? d.cost : d.x) : d.declXn != null ? d.declXn : null, discountN: d.discountN || 0, fLess: d.fLess || 0,
+      const item = { payChs: [...new Set((d.paid || []).map(x => x.ch))], endMain: !!d.endMain, id: d.id, icon: d.icon, kind: d.kind, seat: d.seat, card: d.card, ch: d.ch, i: d.i, x: d.kind === "effect" || inf.cost === "X" ? (d.x == null ? d.cost : d.x) : d.declXn != null ? d.declXn : null, discountN: d.discountN || 0, fLess: d.fLess || 0,
         targets: d.targets, projTiming: S.turn.player === d.seat && S.turn.phase === "main" && !S.stack.length && !S.battle, asChar: d.asChar || undefined, paid: paid.length, paidKeys: paid.map(id => S.cards[id].key), paidIds: paid.slice(), force: d.force, held: hold ? paid : undefined, free: d.free || undefined, returnCost: backLater && paid.length ? paid : undefined };
       if (d.kind === "set" && inf.type === "Project" && d.paid.length) { const chs = [...new Set(d.paid.map(x => x.ch))]; if (chs.length === 1 && S.chars[chs[0]] && AA4.charStats(S, ctx.db, chs[0]).noRespIfOnly) item.noResponse = true; }   // 2356 (Q#55): "プロジェクトカードのコストがこのキャラクターからのみ支払われていた場合、≪プレイヤー全て≫は、…レスポンスを行うことができない"
       const guesser = d.kind === "set" && inf.type !== "Character" ? Object.keys(S.chars).find(id => S.chars[id].owner !== d.seat && AA4.isControlled(S.chars[id]) && AA4.charStats(S, ctx.db, id).guessName && S.chars[id].power.length >= 1) : null;   // 2686 (Q#50)
@@ -1037,6 +1083,7 @@
       if (shield.length) { const before = it.targets.length; it.targets = it.targets.filter(t => !((t.seat != null && shield.includes(t.seat)) || (t.ch && S.chars[t.ch] && shield.includes(S.chars[t.ch].owner)))); if (it.targets.length < before) ctx.emit({ e: "note", text: "Some targets ignore this Project card (ロュス・アルタイル)" }); }
     }
     ctx.emit({ e: "resolving", item: it.id, kind: it.kind, card: it.card });
+    if (it.icon !== undefined) S.effIcon = it.icon;   // the class named when it was declared (Revise#431)
     const gain = (it.kind === "effect" || (it.kind === "set" && ["Project", "Fast"].includes(AA4.cardInfo(S, ctx.db, it.card).type))) && S.players[it.seat] && AA4.seatHas(S, ctx.db, it.seat, "handGainHit") ? S.players[it.seat].zones.hand.length : null;
     const pf = it.kind === "effect" || (it.kind === "set" && ["Project", "Fast"].includes(AA4.cardInfo(S, ctx.db, it.card).type));
     if (pf && S.battle && (it.targets || []).some(t => t.ch && S.chars[t.ch] && AA4.battleOppsOf(S, t.ch).some(o => S.chars[o] && AA4.charStats(S, ctx.db, o).negateVsOpp))) {   // 3651 (Revise#152): "このキャラクターがバトルする際、≪このキャラクターのバトル相手を対象に含むプロジェクトカード・ファストカード・エフェクト≫を無効化する"
@@ -1151,6 +1198,7 @@
     if (!c || c.place.z !== "discard") return;
     for (const ch of op.chs) if (S.chars[ch] && AA4.charStats(S, ctx.db, ch).instantFeed) { const deck = S.players[S.chars[ch].owner].zones.deck; if (deck.length) AA4.moveCard(ctx, deck[deck.length - 1], { z: "char", ch, role: "power" }); }
   };
+  OPS.declEffect = (ctx, op) => { const c = ctx.S.cards[op.card], inf = c && ctx.db.card(c.key); if (inf && inf.play && inf.play.onDeclare) AA4.runEffect(ctx, inf.play.onDeclare, { seat: op.seat, card: op.card }); };
   OPS.leaveSpecial = (ctx, op) => {
     const S = ctx.S, c = S.cards[op.card];
     if (!c || c.place.z !== "special") return;
@@ -1226,6 +1274,13 @@
   };
   /** "このカードがあなたのダメージ置き場にある場合、…手札にあるカードと同様に使用宣言可能" (Revise#124) or ギイェルミナ: "≪あなた≫は、あなたのダメージ置き場のブレイクカードを、手札にあるカードと同様に使用宣言可能" (Revise#141) */
   AA4.cardSelOk = (inf, q) => (!q.tag || (inf.tags || []).includes(q.tag)) && (!q.types || q.types.includes(inf.type)) && (!q.icons || (inf.icons || []).some(i => q.icons.includes(i))) && (!q.faction || inf.faction === q.faction) && (!q.jpHas || (inf.jp || "").includes(q.jpHas)) && (!q.nameHas || (inf.name || "").includes(q.nameHas)) && (!q.jp || String(inf.jp || "").replace(/\s+/g, "") === q.jp) && (!q.nameNone || !inf.name) && (!q.noRule || !inf.breakRule) && (!q.name || inf.name === q.name);
+  /** "≪あなた≫は、あなたのデッキの中のWIZ-DOMのカードを、1ターンに1枚、手札と同じように使用宣言可能" (A3-25 3693 世界 with 4 in effect, Revise#449) */
+  AA4.deckPlayable = (S, db, seat, card) => {
+    const p = S.players[seat], inf = db.card(S.cards[card].key) || {};
+    if (!p || p.deckPlayTurn === S.turn.number) return false;
+    return AA4.allMods(S, db).some(m => m.key === "worldDeck" && AA4.modAppliesToSeat(S, m, seat) && AA4.modOn(S, db, m) && (!m.value || !m.value.faction || m.value.faction === inf.faction));
+  };
+  AA4.deckPlayOn = (S, db, seat) => !!S.players[seat] && S.players[seat].deckPlayTurn !== S.turn.number && AA4.allMods(S, db).some(m => m.key === "worldDeck" && AA4.modAppliesToSeat(S, m, seat) && AA4.modOn(S, db, m));
   AA4.dmgPlayable = (S, db, seat, card) => {
     const inf = db.card(S.cards[card].key) || {};
     if (AA4.pileTextOff && AA4.pileTextOff(S, db)) return false;   // Q#46: no text works in a Damage Pile

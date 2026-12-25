@@ -121,6 +121,7 @@ def parse_selector(prefix):
         (r"ブレイクしていない", {"broken": False}), (r"ブレイクしている", {"broken": True}),
         (r"ネームレベルでな[いく]", {"named": False}), (r"ネームを持たない", {"named": False}), (r"(ネームを持つ|ネームレベル)", {"named": True}),
         (r"(X|\d+)以下の(精神力|攻撃力|耐久力)の", "statLe"),   # "X以下の精神力の" (M3a, Revise#159)
+        (r"ブレイクスルーを(\d+)つ以上持つ", "btMin"),   # "ブレイクスルーを3つ以上持つ" (A4-03 0544, Revise#448)
         (r"▼を持たない", {"aggressive": False}), (r"▼を持つ", {"aggressive": True}), (r"バトル中の", {"inBattle": True}),
         (r"(?:あなた|あなたの味方プレイヤー)を目標にアタック宣言している", {"attacking": True, "attackingYou": True}),
         (r"アタック宣言またはガード宣言している", {"inBattle": True}),
@@ -144,6 +145,7 @@ def parse_selector(prefix):
         for pat, add in rules:
             m = re.match(pat, p)
             if m and add == "iconMin": sel["iconCount"] = {"op": ">=", "n": int(m.group(1))}; p = p[m.end():]; changed = True; break
+            if m and add == "btMin": sel["btMin"] = int(m.group(1)); p = p[m.end():]; changed = True; break
             if m and add == "statLe": sel.setdefault("stat", []).append({"key": STAT_JP[m.group(2)], "op": "<=", "n": "X" if m.group(1) == "X" else int(m.group(1))}); p = p[m.end():]; changed = True; break
             if m and add == "notTag": sel["notTag"] = m.group(1); p = p[m.end():]; changed = True; break
             if m and add == "oppDmgMinCtl": sel.update({"owner": "opp", "area": "controlled", "ownerDmgMin": int(m.group(1))}); p = p[m.end():]; changed = True; break
@@ -503,7 +505,7 @@ def clause_mods(s, R):
     s2 = re.sub(r"(?<=/)([+\-ー±]\(?(?:\d+|X)\)?)・[+\-ー]\(?(?:\d+|X)\)?(?=/)", r"\1", s)   # "+X/+X・+(X)/+X" (Revise#266)
     if s2 != s:
         r2 = clause_mods(s2, R)
-        if r2: return r2
+        if r2: return [(ref, dict(md, key="atAny") if md.get("key") == "at" and md.get("op", "add") == "add" else md) for ref, md in r2]   # "+X・+(X)": normal or mental, whichever the character has (Revise#450)
     T = r"(?:目標の、?)?«(\d|t)»"
     m = re.fullmatch(T + r"の、?ダメージ置き場の(?:カード)?枚数による敗北条件に\+(\d+)枚する", s)   # A4-03 0506 (Revise#310): a player's loss limit
     if m and R(m.group(1)) == "you": return [("you", {"key": "lossPlusP", "op": "grant", "value": int(m.group(2))})]
@@ -692,7 +694,7 @@ def clause_mods(s, R):
     m = re.fullmatch(T + r"は、?ガードコストを無視してガード宣言可能", s)   # A3-20 2727 (Revise#172)
     if m: return [(R(m.group(1)), {"key": "guardFree", "op": "grant", "value": True})]
     m = re.fullmatch(T + r"は、?このカード以外のファストカードの効果を受けない", s)   # A3-14 1976
-    if m: return [(R(m.group(1)), {"key": "untargetable", "op": "grant", "value": {"from": ["Fast"], "exceptCard": "self"}})]
+    if m: return [(R(m.group(1)), {"key": "untargetable", "op": "grant", "value": {"from": ["Fast"], "exceptCard": "self", "soft": True}})]   # soft (Pack report A4-05 0885, Revise#440): a Fast card may still be declared on it — it only has no effect on it
     m = re.fullmatch(T + r"は、?あなた以外のプレイヤーにブレイクカードをセットされない", s)   # A3-24 3583 (Revise#170)
     if m: return [(R(m.group(1)), {"key": "noBreakByOpp", "op": "grant", "value": True})]
     m = re.fullmatch(T + r"の精神力と耐久力を入れ替えて判定する", s)   # A3-09 1320 (Revise#168)
@@ -772,7 +774,10 @@ def sentence_steps(s, ref_of):
     s2 = re.sub(r"(?<=/)([+\-ー±]\(?(?:\d+|X)\)?)・[+\-ー]\(?(?:\d+|X)\)?(?=/)", r"\1", s)   # "+X/+X・+(X)/+X" → "+X/+X/+X": the first part counts (Revise#266, as in M3a batch 3)
     if s2 != s:
         r2 = sentence_steps(s2, ref_of)
-        if r2 is not None: return r2
+        if r2 is not None:
+            for st in r2:   # "+X・+(X)": normal or mental, whichever the character has (Revise#450)
+                if st.get("a") == "mod" and (st.get("mod") or {}).get("key") == "at" and st["mod"].get("op", "add") == "add": st["mod"] = dict(st["mod"], key="atAny")
+            return r2
     T = r"(?:目標の、?)?«(\d|t)»"
     u = r"(次のターンのターン終了時まで|次のターン終了時まで|メインフェイズ終了時まで|ターン終了時まで|バトル終了時まで|パワーカードフェイズ終了時まで)、"
     def R(i): return "t" if i == "t" else ref_of(int(i))
@@ -1253,6 +1258,10 @@ def sentence_steps(s, ref_of):
     if m: return [{"a": "watchEv", "to": "t", "event": "damaged", "when": {"byThisBattle": True}, "effect": {"steps": [{"a": "powerDiscard", "to": "evCh"}], "status": "auto"}, "until": UNT[m.group(1)]}]
     m = re.fullmatch(u + r"目標がバトルによるダメージを与えた(?:場合|際)、?ダメージを受けたキャラクターにセットされているパワーカードを、?目標のパワーに等しい枚数(?:を)?捨て札する", s)   # EX0613 (Revise#216): as many as the target's power then
     if m: return [{"a": "watchEv", "to": "t", "event": "damaged", "when": {"byThisBattle": True}, "effect": {"steps": [{"a": "powerDiscard", "to": "evCh", "nWatchPower": True}], "status": "auto"}, "until": UNT[m.group(1)]}]
+    m = re.fullmatch(r"目標が“([^”]+)”の場合、?バトルの際、?目標のバトル相手の持つ(バインドX|バインド)のスキル全てを無効化し、?目標は(イニシアチブ|ペネトレイト)を得る", s)   # A4-03 0544 ルビーストライク (Revise#448): while the card lasts (its first sentence: until the end of the turn)
+    if m:
+        tn = {"ifTName": re.sub(r"\s+", "", m.group(1))}
+        return [dict({"a": "oppSkillOffT", "to": "t", "id": "bind", "until": "turn"}, **tn), dict({"a": "mod", "to": "t", "mod": {"key": "skill", "op": "grant", "value": {"id": SKILL_JP[m.group(3)], "x": True}}, "until": "turn"}, **tn)]
     m = re.fullmatch(u + r"目標のバトル相手の持つ(バインドX|バインド|イニシアチブ|ペネトレイト|シールド|インターセプト|ブレイクスルー|ステルス)のスキルを無効化する", s)   # EX0613 (Revise#216): the target's battle opponents now
     if m and SKILL_JP.get(re.sub(r"X$", "", m.group(2))): return [{"a": "mod", "to": "tBattleOpp", "mod": {"key": "skill", "op": "remove", "value": {"id": SKILL_JP[re.sub(r"X$", "", m.group(2))]}}, "until": UNT[m.group(1)]}]
     m = re.fullmatch(u + T + r"は、?バトルの際、?パワーが目標のパワー以下のキャラクターとのバトルによるダメージを受けない", s)   # A3-EX03 EX0342 (Revise#215): the target's power now (live)
@@ -1397,7 +1406,7 @@ def sentence_steps(s, ref_of):
     if m and R(m.group(2)) == "you": return [{"a": "mod", "to": "you", "mod": {"key": "factorAll", "op": "add", "value": {"xvar": True, "sign": 1} if m.group(3) == "X" else int(m.group(3))}, "until": UNT[m.group(1)]}]
     m = re.fullmatch(r"目標の«(t|\d)»に、?あなたのデッキの上からカードを1枚引き、?パワーカードとしてセットする", s)   # A3-25 3623 (Revise#166)
     if m: return [{"a": "deckTopPowerT"}]
-    if re.fullmatch(r"このカードの使用宣言時に、?(?:あなたは)?(?:あなたの)?任意の分類1つを指定する", s): return [{"a": "pickIcon"}]   # A4-03 0576 (Revise#287): chosen when it resolves
+    if re.fullmatch(r"このカードの使用宣言時に、?(?:あなたは)?(?:あなたの)?任意の分類1つを指定する", s): return [{"a": "pickIcon", "decl": True}]   # A4-03 0576 (Revise#287); named when the card is declared (Revise#431)
     m = re.fullmatch(u + r"目標(?:の«(?:\d|t)»)?がアタックした場合、?あなたは(\d+)ドローする", s)   # A4-05 0845 (Revise#292)
     if m: return [{"a": "watchEv", "to": "t", "event": "attack", "when": {"self": True}, "useBound": True, "effect": {"steps": [{"a": "draw", "to": "you", "n": int(m.group(2))}], "status": "auto"}, "until": UNT[m.group(1)]}]
     m = re.fullmatch(u + r"目標の«(t|\d)»に与えられるダメージの数値に[-ー−](\d+)する", s)   # A4-EX02 EX870 (Revise#294): a player
@@ -1432,7 +1441,7 @@ def sentence_steps(s, ref_of):
     m = re.fullmatch(u + r"«(\d)»は、?パワーカードフェイズに手札からパワーカードをセットすることはできない", s)   # A3-17 2375 / 2378 (Revise#165)
     if m and R(m.group(2)) == "players": return [{"a": "field", "mod": {"to": {"players": "all"}, "key": "noHandCharge", "op": "grant", "value": True, "until": UNT[m.group(1)]}}]
     m = re.fullmatch(u + r"目標の«(t|\d)»は本来の攻撃力を失い、\(X\)を得る", s)   # A3-20 2769: mental Attack X
-    if m: return [{"a": "mod", "to": "t", "mod": {"key": "at", "op": "set", "value": {"xvar": True, "sign": 1}}, "until": UNT[m.group(1)]}, {"a": "mod", "to": "t", "mod": {"key": "atMental", "op": "set", "value": True}, "until": UNT[m.group(1)]}]
+    if m: return [{"a": "mod", "to": "t", "mod": {"key": "at", "op": "set", "value": {"x": {"power": "self", "ofTo": True}, "sign": 1}}, "until": UNT[m.group(1)]}, {"a": "mod", "to": "t", "mod": {"key": "atMental", "op": "set", "value": True}, "until": UNT[m.group(1)]}]   # X follows the target's power cards while it lasts (Pack report, Revise#440)
     m = re.fullmatch(u + r"目標は(E\.G\.O\.|阿羅耶識|WIZ[-ー]DOM|ダークロア|極星帝国|イレイザー)のファストカードと、\2のキャラクターのエフェクトの効果を受けない", s)   # A3-18 2422 … (Revise#165)
     if m: return [{"a": "mod", "to": "t", "mod": {"key": "untargetable", "op": "grant", "value": {"from": ["Fast"], "faction": FACTION_JP[m.group(2)]}}, "until": UNT[m.group(1)]}, {"a": "mod", "to": "t", "mod": {"key": "untargetable", "op": "grant", "value": {"from": ["Effect"], "bySel": {"faction": FACTION_JP[m.group(2)]}}}, "until": UNT[m.group(1)]}]
     m = re.fullmatch(u + r"目標の«(t|\d)»のバトル相手のキャラクターを、?バトル開始時に捨て札する", s)   # A3-20 2801
@@ -1511,7 +1520,7 @@ def sentence_steps(s, ref_of):
     m = re.fullmatch(u + r"分類に関わらず、?目標の«(t|\d)»をブレイク可能", s)   # A3-09 1450 (a chosen target only)
     if m: return [{"a": "mod", "to": R(m.group(2)), "mod": {"key": "breakableAny", "op": "grant", "value": {}}, "until": UNT[m.group(1)]}]
     m = re.fullmatch(u + T + r"に\+X/\+X・\+\(X\)/±0する", s)   # A3-07 1168: +X Mental, +X normal or mental Attack
-    if m: return [{"a": "mod", "to": R(m.group(2)), "mod": {"key": k, "op": "add", "value": {"xvar": True, "sign": 1}}, "until": UNT[m.group(1)]} for k in ("se", "at")]
+    if m: return [{"a": "mod", "to": R(m.group(2)), "mod": {"key": k, "op": "add", "value": {"xvar": True, "sign": 1}}, "until": UNT[m.group(1)]} for k in ("se", "atAny")]
     m = re.fullmatch(u + r"(?:目標の)?«(\d|t)»は、?((?:プロジェクトカード|ファストカード|エフェクト)(?:・(?:プロジェクトカード|ファストカード|エフェクト))*)(?:の使用宣言をすること|を使用宣言すること)ができない", s)   # A3-07 1172 / A3-14 1949
     if m and R(m.group(2)) is not None:
         kinds = m.group(3).split("・"); types = [{"プロジェクトカード": "Project", "ファストカード": "Fast"}[k] for k in kinds if k != "エフェクト"]
@@ -1910,16 +1919,16 @@ def sentence_steps(s, ref_of):
     m = re.fullmatch(u + r"分類に関わらず、«(\d)»をブレイク可能", s)
     if m:
         icons = [x for x in re.split(r"・", raw_text_of(ref_of, m.group(2))) if x]
-        if icons: return [{"a": "field", "mod": {"to": "you", "key": "breakAnyIcon", "op": "grant", "value": {"icons": icons}, "until": UNT[m.group(1)]}}]
+        if icons: return [{"a": "field", "mod": {"to": {"players": "all"}, "key": "breakAnyIcon", "op": "grant", "value": {"icons": icons}, "until": UNT[m.group(1)]}}]   # every player (the sentence has no "あなた") — Revise#450, the reports on 1318
     m = re.fullmatch(u + r"((?:[^\s、。]+?)(?:または[^\s、。]+?)*)を目標にしたブレイクカードのコストは、?(?:その)?オーナーの手札に戻る", s)   # A4-PR PR144 (Revise#343)
-    if m: return [{"a": "field", "mod": {"to": "you", "key": "dest", "op": "dest", "value": {"cost": "set", "type": "Break", "targetIcons": re.split(r"または", m.group(2)), "to": "hand"}, "until": UNT[m.group(1)]}}]
+    if m: return [{"a": "field", "mod": {"to": {"players": "all"}, "key": "dest", "op": "dest", "value": {"cost": "set", "type": "Break", "targetIcons": re.split(r"または", m.group(2)), "to": "hand"}, "until": UNT[m.group(1)]}}]
     m = re.fullmatch(u + r"あなたが次に(.+?)を目標にブレイクカードをセット宣言する場合、«(\d)»は(?:オーナーの)?手札に戻る", s)   # A4-PP PP366
     if m and raw_text_of(ref_of, m.group(3)) == "そのカードのコスト" and class_tokens(m.group(2)):
         return [{"a": "field", "mod": {"to": "you", "key": "dest", "op": "dest", "value": {"cost": "set", "type": "Break", "targetIcons": class_tokens(m.group(2)), "to": "hand", "next": True}, "until": UNT[m.group(1)]}}]
     m = re.fullmatch(r"((?:[^\s、。]+?)(?:または[^\s、。]+?)*)を目標にしたブレイクカードのコストは、?(?:その)?オーナーの手札に戻る", s)
     if m:
         icons = re.split(r"または", m.group(1))
-        return [{"a": "field", "mod": {"to": "you", "key": "dest", "op": "dest", "value": {"cost": "set", "type": "Break", "targetIcons": icons, "to": "hand"}, "until": "main"}}]
+        return [{"a": "field", "mod": {"to": {"players": "all"}, "key": "dest", "op": "dest", "value": {"cost": "set", "type": "Break", "targetIcons": icons, "to": "hand"}, "until": "main"}}]
     m = re.fullmatch(r"«(\d)»の上から(?:カードを)?(X|\d+)枚を?捨て札する", s)
     if m and R(m.group(1)) == "evPlayerDeck": return [{"a": "mill", "to": "evPlayer", "n": "X" if m.group(2) == "X" else int(m.group(2))}]
     m = re.fullmatch(r"このカードを捨て札する", s)
@@ -2487,6 +2496,15 @@ def parse_body(text):
         return {"target": {"kind": "char", "sel": {"dupName": True}, "count": 1}, "steps": [{"a": "discard", "to": "t"}], "status": "auto"}
     m = re.fullmatch(r"このエフェクトの使用宣言時に、あなたの手札X枚を捨て札する。≪あなたの任意のパワーカードX枚≫を捨て札する。?(このエフェクトはあなたのターンのプロジェクトカードのタイミングでのみ使用宣言可能。?)?", text)   # Revise#140: X = how many you discard
     if m: return dict({"steps": [{"a": "discardHandAnyX"}, {"a": "ownPowerDiscard", "n": "last", "any": True}], "status": "auto"}, **({"timing": "project"} if m.group(1) else {}))
+    if re.fullmatch(r"このカードが効果を発揮した場合、≪あなたの任意のあなたの支配キャラクターX体≫を、同じ目標に対して、コストを支払わずに同時にアタック宣言させる。レスポンス終了時まで、対象はスキルを共有する。?", text):
+        # A4-04 0677 ヴィーナスエクスプレス (Revise#450): X of your Controlled Characters attack one player together, at no cost; until the battle ends each has the others' skills
+        return {"steps": [{"a": "massDeclarePick", "n": "X", "exact": True, "attackOnly": True, "share": True}], "status": "auto"}
+    if re.fullmatch(r"メインフェイズ終了時まで、≪あなたの任意のキャラクターX体≫は、バトルの際、本来の攻撃力を失い、自身のパワーに等しい精神攻撃力を得る。対象がプレイヤーにアタックした場合、アタックを受けたプレイヤーの手札全てを捨て札し、そのプレイヤーは捨て札した手札枚数に等しい枚数ドローする。?", text):
+        # A3-21 2949 遼丹 (Revise#448): X characters of your choice, named when it takes effect; mental Attack = their power cards (worked out
+        # again whenever it is needed); when one of them attacks a player, that player discards the whole hand and draws as many
+        return {"steps": [{"a": "pickCharsMods", "sel": {}, "n": "X", "until": "main", "mods": [
+            {"key": "atMental", "op": "set", "value": True}, {"key": "at", "op": "set", "value": {"x": {"power": "self", "ofTo": True}, "sign": 1}},
+            {"key": "playerHit", "op": "grant", "value": {"effect": {"steps": [{"a": "handRedraw", "to": "evHit"}], "status": "auto"}, "replace": False}}]}], "status": "auto"}
     if re.fullmatch(r"メインフェイズ終了時まで、目標の≪キャラクター1人≫は本来の攻撃力を失い、目標のパワーに等しい精神攻撃力を得る。?", text):   # Revise#140
         return {"target": {"kind": "char", "sel": {}, "count": 1}, "steps": [{"a": "mentalAtkFromPower", "to": "t", "until": "main"}], "status": "auto"}
     m = re.fullmatch(r"メインフェイズ終了時まで、≪アタック宣言またはガード宣言した、あなたの支配キャラクター以外のキャラクター≫に(X|\d+)ダメージを与える。?(?:(Xは[^。]+に等しい)。?)?", text)
@@ -2529,7 +2547,7 @@ def parse_body(text):
     if text.rstrip("。") == "ターン終了時まで、≪このキャラクター≫はバインド1またはチャージ2を得る":   # Revise#144
         return {"steps": [{"a": "choiceGrant", "options": [{"id": "bind", "x": 1, "label": "Bind 1"}, {"id": "charge", "x": 2, "label": "Charge 2"}], "until": "turn"}], "status": "auto"}
     if text.rstrip("。") == "メインフェイズ終了時まで、≪このキャラクター≫の攻撃力に+1・+(1)する":   # Revise#144: Attack +1 (normal or mental, whichever it has)
-        return {"steps": [{"a": "mod", "to": "self", "mod": {"key": "at", "op": "add", "value": 1}, "until": "main"}], "status": "auto"}
+        return {"steps": [{"a": "mod", "to": "self", "mod": {"key": "atAny", "op": "add", "value": 1}, "until": "main"}], "status": "auto"}
     if text.rstrip("。") == "メインフェイズ終了時まで、≪このキャラクター≫に次に与えられるダメージはあなたの任意のあなたの支配キャラクター1人に与えられる":   # Q#48
         return {"steps": [{"a": "redirectNext", "until": "main"}], "status": "auto"}
     if text.rstrip("。") == "目標の≪プロジェクトカードまたはファストカードまたはエフェクト1つ≫の目標を、あなたの任意の目標に変更する。変更する目標は適正なものでなくてはならない":
@@ -2555,7 +2573,7 @@ def parse_body(text):
         return {"steps": [{"a": "pickDamagePlus", "base": 2, "n": 1, "name": "高町なのは"}], "status": "auto"}
     # ---- M5 part 9 ----
     if re.fullmatch(r"このカードの使用宣言時に、分類を1つ指定する。ターン終了時まで、目標の≪指定した分類を持つあなたの支配キャラクター1人≫はインターセプトを得、±0/\+X/\+Xされる。Xが10以上の場合、目標はブレイクスルー・イニシアチブを得る。Xは指定した分類を持つあなたの支配キャラクターの数に等しい。?", text):   # A4-04 0711 (the class is one of the target's, named when it resolves)
-        return {"target": {"kind": "char", "sel": {"owner": "you", "area": "controlled"}, "count": 1}, "steps": [{"a": "classRally", "to": "t", "until": "turn", "big": 10}], "status": "auto"}
+        return {"declIcon": True, "target": {"kind": "char", "sel": {"owner": "you", "area": "controlled", "icons": "@effIcon"}, "count": 1}, "steps": [{"a": "classRally", "to": "t", "until": "turn", "big": 10, "decl": True}], "status": "auto"}   # the class is named at the declaration (Revise#431)
     if re.fullmatch(r"≪あなたのデッキ≫から、あなたが二番目に多く支配している勢力のキャラクターカードを1枚選び、あなたの支配キャラクターとしてセットする。その後、(?:あなたの|その)デッキをシャッフルする。?", text):   # A4-04 0774
         return {"steps": [{"a": "secondFactionSet"}, {"a": "shuffle", "to": "you"}], "status": "auto"}
     m = re.fullmatch(r"≪プレイヤー全て≫は、(魔法少女リリカルなのはViVid|魔法戦記リリカルなのはＦｏｒｃｅ|魔法戦記リリカルなのはForce)に登場するネーム1つを指定し、自分のダメージ置き場と捨て札置き場から1枚ずつ、指定したネームを持つか、カードテキストに含むカードを手札に戻す。?", text)   # A3-EX03 EX0326 / A3-EX04 EX0484
@@ -2618,9 +2636,9 @@ def parse_body(text):
     if re.fullmatch(r"ターン終了時まで、≪場で一番多い分類と同じ分類を持つキャラクター全て≫は、バトルによるダメージを受けない。ターン終了時まで、対象のアタック宣言に対してガード宣言するキャラクターのガードコストは1上昇する。?", text):   # A3-24 3400
         return {"steps": [{"a": "mostIconShield", "until": "turn"}], "status": "auto"}
     if re.fullmatch(r"ターン終了時まで、≪あなたの支配キャラクター全て≫は、指定した分類を持つキャラクターとのバトルによるダメージ受けない。?", text):   # A3-25 3731, mode 1 (the class is named when it resolves)
-        return {"steps": [{"a": "pickIcon"}, {"a": "iconShield", "mode": "battle", "until": "turn"}], "status": "auto"}
+        return {"steps": [{"a": "pickIcon", "decl": True}, {"a": "iconShield", "mode": "battle", "until": "turn"}], "status": "auto"}
     if re.fullmatch(r"ターン終了時まで、≪指定した分類を持つキャラクター全て≫は、プロジェクトカード・エフェクトの効果を受けない。?", text):   # A3-25 3731, mode 2
-        return {"steps": [{"a": "pickIcon"}, {"a": "iconShield", "mode": "effects", "until": "turn"}], "status": "auto"}
+        return {"steps": [{"a": "pickIcon", "decl": True}, {"a": "iconShield", "mode": "effects", "until": "turn"}], "status": "auto"}
     if re.fullmatch(r"ターン終了時まで、目標の≪キャラクター1人≫は、キャパシティ-X・チャージXを得、-X/\+X/\+Xされる。目標のパワーが0の場合、さらに、ターン終了時まで、目標はペネトレイトを得、±0/\+X/\+Xされる。?", text):   # A3-20 2804
         mv = lambda k, sg: {"a": "mod", "to": "t", "mod": {"key": k, "op": "add", "value": {"xvar": True, "sign": sg}}, "until": "turn"}
         return {"target": {"kind": "char", "sel": {}, "count": 1}, "costToIfNotOwn": "damage", "steps": [{"a": "zeroPowerBoost", "to": "t", "until": "turn"},
@@ -5525,6 +5543,23 @@ def parse_ability0(text, c):
     if m:
         xd = {"countChars": {"jpHas": m.group(4), "notSelf": True}}
         return [{"kind": "always", "text": text, "mod": {"to": "self", "key": k, "op": "add", "value": {"x": xd, "sign": -1 if m.group(i)[0] == "-" else 1} if "X" in m.group(i) else sign_n(m.group(i))}} for k, i in (("se", 1), ("at", 2), ("de", 3)) if m.group(i) not in ("±0", "+0")]
+    # ---- A4-EX02 EX918 英国王女“メアリ・スチュアート” (Revise#450) ----
+    m = re.fullmatch(r"あなたが“([^”]+)”を支配している状態で、このカードを“([^”]+)”にセットした場合、≪あなたのデッキ≫から任意のカード1枚を手札に加える。その後、通常のターン中の場合、≪あなた≫は、このターンの後に追加のあなたのターンを行う。?", text)
+    if m:
+        return [{"kind": "trigger", "when": {"event": "enter", "self": True}, "optional": False, "text": text,
+                 "cond": {"all": [{"belowName": re.sub(r"\s+", "", m.group(2))}, {"namesCtl": [re.sub(r"\s+", "", m.group(1))]}]},
+                 "effect": {"steps": [{"a": "pickZone", "to": "you", "dest": "hand", "zone": "deck", "owner": "you", "n": 1}, {"a": "shuffle", "to": "you"}, {"a": "extraTurn", "to": "you", "if": {"normalTurn": True}}], "status": "auto"}, "status": "auto"}]
+    # ---- A3-20 2763 望刻“バベルの塔” (Pack, Revise#449) ----
+    if re.fullmatch(r"メインフェイズ開始時に、≪あなたのデッキ≫からカードを1枚選び、対戦相手に見せる。その後、そのカードをあなたの手札に加える。その後、あなたのデッキをシャッフルする。その後、≪あなた≫は、このキャラクターのパワーと精神力が等しくなるまで、あなたのデッキの上からカードを引き、パワーカードとしてこのキャラクターにセットする。?", text):
+        return [{"kind": "trigger", "when": {"event": "phaseStart", "phase": "main", "mine": True}, "optional": False, "text": text, "effect": {"steps": [
+            {"a": "pickZone", "to": "you", "dest": "hand", "zone": "deck", "owner": "you", "n": 1, "reveal": True}, {"a": "shuffle", "to": "you"}, {"a": "fillPower", "from": "deck"}], "status": "auto"}, "status": "auto"}]
+    m = re.fullmatch(r"場に全ての勢力のキャラクターがいる場合、≪このカード≫の必要ファクターは失われ、このカードはエフェクト「(\d+)[:：](.+?)」を持つ。?", text)
+    if m:
+        body = parse_body(N(m.group(2)).replace("キャラクタ-", "キャラクター"))
+        if body.get("status") == "auto":
+            c["noFactorIf"] = {"allFactions": True}
+            c.setdefault("effects", []).append(dict(body, cost=int(m.group(1)), text=m.group(1) + ":" + m.group(2), declCond={"allFactions": True}))
+            return []
     if re.fullmatch(r"あなた以外のプレイヤーのテリトリーにネームレベルキャラクターがいる場合、≪あなた≫はこのカードの必要ファクターを無視してセット宣言可能。?", text):   # EX0222
         c["noFactorIf"] = {"oppNamed": True}; return []
     # ---- M2g batch 4 (Revise#157) ----
@@ -6396,7 +6431,10 @@ def parse_ability0(text, c):
         c["fastTiming"] = True; return []
     m = re.fullmatch(r"(?:このキャラクターをブレイクする場合、)?«(\d)»は、?(?:その)?(?:オーナーの)?手札に戻る", main)
     if m and raw[int(m.group(1))] in ("そのブレイクカードのコスト", "このブレイクカードのコスト", "ブレイクカードのコスト"):
-        if c.get("type") == "Break": c["costBack"] = {"to": "hand"}   # its own cost too, when it breaks a character (Pack report A3-EP EP245, Revise#325)
+        # Revise#450 (report on A3-12 1786): the card's own cost does NOT come back — it is paid before the card is on the field, when the line is
+        # not in effect yet. (Revise#325 gave it back because other Break cards' costs did not return; Revise#430 fixed that properly.)
+        if raw[int(m.group(1))] == "ブレイクカードのコスト" and not main.startswith("このキャラクターをブレイクする場合"):   # every Break card, on any character, of any player (Pack report A3-12 1786 リリス, Revise#430)
+            return [{"kind": "always", "text": text, "mod": {"to": {"players": "all"}, "key": "dest", "op": "dest", "value": {"cost": "set", "type": "Break", "to": "hand"}}}]
         return [{"kind": "always", "text": text, "mod": {"to": {"players": "all"}, "key": "dest", "op": "dest", "value": {"cost": "set", "type": "Break", "onTarget": "self", "to": "hand"}}}]
     m = re.fullmatch(r"このカードを同じネームを持つキャラクターにセット宣言するか、このキャラクターに同じネームを持つブレイクカードをセット宣言した場合、«(\d)»は、?(?:その)?オーナーの手札に戻る", main)
     if m:
@@ -6595,6 +6633,7 @@ def parse_skills(row, text):
     for t in N(row.get("Skills")).split(";"):
         t = t.strip()
         if not t: continue
+        if t == "Breakthrough" and sk.get("breakthrough"): sk["breakthrough"] = (1 if sk["breakthrough"] is True else sk["breakthrough"]) + 1; continue   # "ブレイクスルー ブレイクスルー ブレイクスルー": how many (Revise#448)
         if t in FLAG_SKILLS: sk[FLAG_SKILLS[t]] = True; continue
         m = re.match(r"(Resist|Protect)\s+(.+)", t)
         if m:
@@ -6807,6 +6846,9 @@ def compile_card(row):
         for xm in re.finditer(r"Xは[^。]+?に等しい", N(row.get("カードテキスト") or "")):
             xd = x_def(xm.group(0))
             if xd: c["statX"] = xd; break
+    # "このカードの使用宣言時に、分類を1つ指定する" (Revise#431): the play knows that a class is named when it is declared
+    pl = c.get("play")
+    if isinstance(pl, dict) and not pl.get("declIcon") and '"decl": true' in json.dumps(pl): pl["declIcon"] = True
     # Pack (Revise#423): a card built with one clause left out, or done later than printed, is "partly", not "automatic"
     if c.get("status") == "auto":
         tx = N(row.get("カードテキスト") or "").replace("\n", "")
@@ -6817,11 +6859,10 @@ def compile_card(row):
 
 
 SIMPLIFIED = [   # (a piece of the card text, what the Game Table does differently) — Pack, 2026-11-12
+    ("同じ目標に対して、コストを支払わずに同時にアタック宣言させる", "The group attacks a player; a character can't be chosen as the common target."),   # A4-04 0677 (Revise#450)
     ("そのプレイヤーのダメージ置き場または捨て札置き場にあるプロジェクトカードまたはファストカード1枚を指定する。目標の", "The card in the pile is chosen when this card takes effect, not when it is declared."),   # A3-18 2436
     ("指定されたプレイヤーは勢力1つとカード種類1つを指定する", "The faction and the card type are named when this card takes effect, not when it is declared."),   # A3-20 2730
-    ("指定した分類を持つキャラクターとのバトルによるダメージ受けない", "The class is named when this card takes effect, not when it is declared."),   # A3-25 3731
     ("その中にある、指定したカード種類のカード全てをあなたの手札に加え、残りをデッキに戻す", "The card type is named when this card takes effect, not when it is declared."),   # A4-02 0248
-    ("Xが10以上の場合、目標はブレイクスルー・イニシアチブを得る。Xは指定した分類を持つあなたの支配キャラクターの数に等しい", "The class is named when this card takes effect, from the classes of its target."),   # A4-04 0711
     ("目標と同じエリアにいるキャラクター全てにXダメージを与える", "“Not affected by your own other cards” is not built."),   # A3-20 2877
     ("メインフェイズ終了時に、≪このカードと同じ名称のカードの効果でセットしたキャラクター全て≫を捨て札する", "“If this card is removed, discard the character it set” is not built."),   # A3-22 3163
     ("対象を、そのプレイヤーの勢力エリアの、対象の勢力の勢力パーティの上に、あなたの任意の順番で移動させる", "The characters move in their current order; the order is not chosen."),   # A3-20 2802
@@ -7081,6 +7122,22 @@ def compile_card0(row):
         if re.fullmatch(r"このカードの使用宣言時に、プレイヤー1人と、そのプレイヤーの、ネームを持つ支配キャラクター1人を指定する。目標の≪プレイヤー1人≫は、指定されたネームを持つ支配キャラクター1人を捨て札する。", nb):
             # designating (not targeting) a named Controlled Character of a player: that player discards it
             c["play"] = {"target": {"kind": "char", "sel": {"named": True, "area": "controlled"}, "count": 1, "designate": True}, "steps": [{"a": "discard", "to": "t"}], "status": "auto"}
+        elif re.search(r"このカードは、あなたが英国を持つキャラクターを5体以上支配した状態で、コストが“王賜剣一型”がセットされた“メアリ・スチュアート”からのみ支払われていない場合、使用宣言できず、効果を発揮しない。\s*目標の≪プレイヤーまたはキャラクター1人≫に20ダメージを与える。あなたが“点蔵・クロスユナイト”を支配している場合、代わりに50ダメージを与える", N(text)):
+            # A4-EX02 EX891 王賜剣一型 (Revise#450): only with 5 or more 英国 characters, and its cost only from a “メアリ・スチュアート” that has 神格武装“王賜剣一型” set;
+            # 20 damage to a player or character — 50 when you control “点蔵・クロスユナイト”
+            tz = {"namesCtl": ["点蔵・クロスユナイト"]}
+            c["play"] = {"target": {"kind": "charOrPlayer", "sel": {}, "count": 1, "psel": {}},
+                         "declCond": {"count": {"sel": {"tag": "英国", "owner": "you", "area": "controlled"}, "op": ">=", "n": 5}},
+                         "payOnlySel": {"name": "メアリ・スチュアート", "hasPermJpHas": "王賜剣一型"},
+                         "steps": [{"a": "damage", "to": "t", "n": 20, "mental": False, "if": {"not": tz}}, {"a": "damage", "to": "t", "n": 50, "mental": False, "if": tz}], "status": "auto"}
+        elif "あなたの、効果を発揮している「世界」の枚数で以下の能力を得る" in N(text):
+            # A3-25 3693 世界 (Revise#448, two reports): it stays in the Special Area for the rest of the game. When it is declared a "世界" comes from
+            # the deck or the Damage Pile to the hand. Your Worlds in effect unlock one ability each, in order: 1 the cost of WIZ-DOM cards
+            # returns to the hand · 2 WIZ-DOM Break cards ignore their break conditions · 3 every WIZ-DOM character has Infinity ·
+            # 4 a WIZ-DOM card of your deck may be declared once a turn, from the deck viewer. "Not affected by your opponents' cards" = it can't be
+            # discarded and its effect always stays on the field (Pack, Revise#449).
+            c["play"] = {"onDeclare": {"steps": [{"a": "pickZone", "zones": ["deck", "damage"], "owner": "you", "dest": "hand", "n": 1, "sel": {"sameJpAsSrc": True}}], "status": "auto"},
+                         "steps": [{"a": "worldSet", "jp": "世界", "faction": "WIZ-DOM"}], "status": "auto"}
         else:
             c["play"] = parse_body(body) if body else {"steps": [], "status": "auto"}
         mt = re.match(r"(?:このカードの使用宣言時に、分類1つを指定する。?\s*)?以下の効果から1つを選択して使用宣言する。?", N(text).strip())   # the leading line: A3-25 3731 (M5a)

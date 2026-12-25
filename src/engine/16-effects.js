@@ -62,6 +62,15 @@
     if (op.s.ifPaidOnlyT) { const it = op.e.item, t = (op.e.targets || []).find(x => x.ch); if (!it || !t || (it.payChs || []).length !== 1 || it.payChs[0] !== t.ch) return; }   // 2259 (Revise#179): "このカードのコストが目標からのみ支払われていた場合"
     if (op.s.ifProj != null && !!(op.e.item && op.e.item.projTiming) !== op.s.ifProj) return;   // 2973 (Revise#152): "このエフェクトをあなたのターンのプロジェクトカードのタイミングで使用した場合、代わりに…"
     if (AA4.stepNullified(ctx.S, ctx.db, op.s)) { ctx.emit({ e: "note", text: "Nullified: it acts on cards in a Damage / Discard Pile or a deck (2448)" }); return; }   // "…しなければ、このエフェクトは効果を発揮しない" (Revise#143): only if the earlier step did it
+    // "≪あなたの任意の勢力1つのキャラクター全て≫" (Revise#448, Pack's report on PP094): the user names one faction when the step
+    // takes effect; the steps of the same effect share the choice. It was never asked, so such a step did nothing.
+    if (op.s.to && typeof op.s.to === "object" && op.s.to.factionPick && !(ctx.S.effFac && ctx.S.effFac.eid === op.e.eid)) {
+      const S = ctx.S, own = !!op.s.to.own, list = Object.keys(S.chars).filter(id => !own || (S.chars[id].owner === op.e.seat && AA4.isControlled(S.chars[id])));
+      const order = AA4.FACTIONS.map(f => f.name), facs = [...new Set(list.map(id => AA4.charStats(S, ctx.db, id).faction).filter(Boolean))].sort((x, y) => order.indexOf(x) - order.indexOf(y));
+      if (!facs.length) { ctx.emit({ e: "note", text: "No character of any faction: nothing happens" }); return; }
+      return AA4.ask(ctx, { seat: op.e.seat, kind: "pick", auto: false, options: facs, labels: facs.map(f => `${f} (${list.filter(id => AA4.charStats(S, ctx.db, id).faction === f).length} character${list.filter(id => AA4.charStats(S, ctx.db, id).faction === f).length === 1 ? "" : "s"})`),
+        reason: `Choose a faction: ${own ? "all your Controlled Characters" : "all characters"} of that faction receive the effect`, then: [{ op: "effFacSet", eid: op.e.eid }, { op: "effStep", s: op.s, e: op.e }] });
+    }
     let r = refs(ctx, op.e, op.s.to);
     if (r.some(x => x.seat != null && x.seat !== op.e.seat)) r = r.filter(x => x.seat == null || x.seat === op.e.seat || !AA4.allMods(ctx.S, ctx.db).some(m => m.key === "playerImmune" && m.value && m.value.byOpp && AA4.modAppliesToSeat(ctx.S, m, x.seat) && (!m.cond || AA4.checkCond(ctx.S, ctx.db, m.cond, { seat: m.src ? m.src.seat : x.seat, src: m.src }))));   // 3264 (Revise#152): "≪あなた…≫は、あなたの対戦相手のカードの効果を受けない"
     if (r.some(x => x.seat != null) && op.e.card && ctx.S.cards[op.e.card] && !op.e.effect && !op.e.ch) {   // "≪プレイヤー全て≫は、プロジェクトカード・ファストカードの効果を受けない" (Revise#128)
@@ -76,6 +85,24 @@
     if (op.s.ifSel && !r.length) return;
     return fn(ctx, op.s, op.e, r);
   };
+  /** A3-25 3693 世界 (Revise#448): four lasting field effects, each on only while enough of its owner's Worlds are in effect (cond ownLasting). */
+  A.worldSet = (ctx, s, e) => {
+    const lv = n => ({ ownLasting: { jp: s.jp, n } }), f = s.faction;
+    if (e.card && ctx.S.cards[e.card]) ctx.S.cards[e.card].stay = true;   // Pack (Revise#449): "unable to discard; the effect of this card always remains on the field after it is used"
+    mod(ctx, e, { to: { players: "all" }, key: "dest", op: "grant", value: { cost: "set", faction: f, to: "hand" }, cond: lv(1), until: "removed" });   // 1: "≪WIZ-DOMのカードのコスト≫は手札に戻る"
+    mod(ctx, e, { to: { players: "all" }, key: "breakCondOff", op: "grant", value: { faction: f }, cond: lv(2), until: "removed" });   // 2: "≪WIZ-DOMのブレイクカード≫は、ブレイク条件を無視してセット宣言可能"
+    mod(ctx, e, { to: { all: { faction: f } }, key: "skill", op: "grant", value: { id: "infinity", x: true }, cond: lv(3), until: "removed" });   // 3: "≪WIZ-DOMのキャラクター全て≫はインフィニティを得る"
+    mod(ctx, e, { to: { seat: e.seat }, key: "worldDeck", op: "grant", value: { faction: f }, cond: lv(4), until: "removed" });   // 4: a WIZ-DOM card of the deck, once a turn, as if in the hand (AA4.deckPlayable, Revise#449)
+  };
+  /** "…プレイヤーの手札全てを捨て札し、そのプレイヤーは捨て札した手札枚数に等しい枚数ドローする" (A3-21 2949 遼丹, Revise#448) */
+  A.handRedraw = (ctx, s, e, r) => {
+    const S = ctx.S;
+    for (const seat of seats(r)) { const hand = S.players[seat].zones.hand.slice(); for (const id of hand) AA4.moveCard(ctx, id, { z: "discard" }); if (hand.length) AA4.enqueue(S, [{ op: "draw", seat, n: hand.length }], true); }
+  };
+  /** "バトルの際、目標のバトル相手の持つバインドXのスキル全てを無効化" for a time (A4-03 0544, Revise#448): a modifier whose source is the target —
+      it reaches whoever battles the target while it lasts. */
+  A.oppSkillOffT = (ctx, s, e, r) => { for (const ch of chars(r)) AA4.addMod(ctx, { src: { seat: e.seat, card: e.card || null, ch, label: srcLabel(ctx, e) }, to: "battleOpp", key: "skill", op: "remove", value: { id: s.id }, until: s.until || "turn" }); };
+  OPS.effFacSet = (ctx, op) => { const f = (op.answer || [])[0]; ctx.S.effFac = { eid: op.eid, f: f || "" }; if (f) ctx.emit({ e: "note", text: "Faction chosen: " + f }); };
   /** X defined by the card text (Revise#045): this character's power, the target's cost / Mental, your Damage Pile … (AA4.xOf) */
   function xValue(ctx, x, e) { return AA4.xOf(ctx.S, ctx.db, x, { ch: e.ch, seat: e.seat, card: e.card, evSeat: e.evSeat, evStat: e.evStat, evCard: e.evCard }, e.targets); }
   const nOf = (s, e) => (s.n === "X" ? +e.x || 0 : +s.n || 0) + (+s.nPlus || 0);   // nPlus: "1+Xダメージ" (Revise#203)
@@ -125,6 +152,10 @@
     if (to === "tBattleOpp") return [...new Set((e.targets || []).filter(x => x.ch && S.chars[x.ch]).flatMap(x => AA4.battleOppsOf(S, x.ch)))].map(ch => ({ ch }));   // "目標のバトル相手" (EX0319, Revise#210)
     if (to === "battleOppOwner") return [...new Set(refs(ctx, e, "battleOpp").map(x => S.chars[x.ch].owner))].map(seat => ({ seat }));
     if (to === "attackedPlayer") return S.battle && S.battle.defender != null ? [{ seat: S.battle.defender }] : [];
+    if (to.factionPick) {   // the faction named for this effect (Revise#448)
+      const f = S.effFac && S.effFac.eid === e.eid ? S.effFac.f : "";
+      return !f ? [] : Object.keys(S.chars).filter(id => (!to.own || (S.chars[id].owner === e.seat && AA4.isControlled(S.chars[id]))) && AA4.charStats(S, db, id).faction === f && AA4.targetable(S, db, id, Object.assign({}, e, { area: true }))).map(ch => ({ ch }));
+    }
     if (to.allCards) return AA4.fieldCards(S, db, to.allCards, e).map(card => ({ card }));
     if (to.powerOf) return Object.keys(S.chars).filter(id => AA4.matchChar(S, db, to.powerOf, id, { seat: e.seat, self: e.ch, x: e.x })).flatMap(id => S.chars[id].power.map(card => ({ card })));   // "≪…キャラクターにセットされているパワーカード全て≫"
     if (to.battleOppSel) return refs(ctx, e, "battleOpp").filter(x => AA4.matchChar(S, db, to.battleOppSel, x.ch, { seat: e.seat, self: e.ch, x: e.x }));   // "…ガード宣言された、ブレイクしていないキャラクター"
@@ -328,9 +359,11 @@
     for (const x of r.filter(y => y.card && S.cards[y.card])) {
       const i = S.stack.findIndex(it => it.card === x.card);   // a declared card: its declaration goes away too
       if (i >= 0) { const [it] = S.stack.splice(i, 1); ctx.emit({ e: "itemCancelled", item: it.id, by: e.card }); }
-      for (const m of S.modifiers.filter(m => m.src && m.src.card === x.card)) AA4.endMod(ctx, m.id);
       if (s.remember) S.effRemember = (ctx.db.card(S.cards[x.card].key) || {}).jp;   // "この効果で手札に戻ったカード"
+      // to the hand first (Revise#448, Pack's report on 1689 ウロボロス・リング): ending the card's last lasting effect while it is
+      // still in the Special Area queues "discard it", which then took the card out of the hand again
       AA4.moveCard(ctx, x.card, { z: "hand" });
+      for (const m of S.modifiers.filter(m => m.src && m.src.card === x.card)) AA4.endMod(ctx, m.id);
     }
   };
   A.toDeck = (ctx, s, e, r) => {
@@ -496,13 +529,23 @@
   A.skillOffPick = (ctx, s, e, r) => { AA4.enqueue(ctx.S, chars(r).map(ch => ({ op: "skillOffAsk", ch, by: e.seat, until: s.until || "turn", e: { seat: e.seat, card: e.card, ch: e.ch, eid: e.eid } })), true); };
   OPS.skillOffAsk = (ctx, op) => {
     const S = ctx.S; if (!S.chars[op.ch]) return;
-    const sk = AA4.charStats(S, ctx.db, op.ch).skills, ids = Object.keys(sk).filter(k => sk[k] && AA4.SKILLS[k]);
-    if (!ids.length) return;
-    if (ids.length === 1) return OPS.skillOffGo(ctx, Object.assign({}, op, { answer: ids }));
-    const lab = k => AA4.SKILLS[k].en + (typeof sk[k] === "number" ? " " + sk[k] : "");
-    return AA4.ask(ctx, { seat: op.by, kind: "pick", options: ids, labels: ids.map(lab), auto: false, reason: "Choose 1 skill of " + AA4.cardName(ctx.db.card(S.cards[AA4.topOf(S.chars[op.ch])].key)) + " — it is negated", then: [{ op: "skillOffGo", ch: op.ch, until: op.until, e: op.e }] });
+    const st = AA4.charStats(S, ctx.db, op.ch), sk = st.skills, opts = [], labs = [];
+    // Draw / Charge / Bind / Boost: one instance is one skill ("2 × Bind 1": one of them is negated, the other still works — Pack, Revise#429)
+    for (const k of Object.keys(sk).filter(k => sk[k] != null && sk[k] !== false && AA4.SKILLS[k])) {
+      const L = AA4.SKILL_LISTED.includes(k) ? (st.skillList && st.skillList[k]) || [] : [];
+      if (!L.length) { opts.push(k); labs.push(AA4.SKILLS[k].en + (typeof sk[k] === "number" ? " " + sk[k] : "")); continue; }
+      for (const n of [...new Set(L)].sort((x, y) => x - y)) { const c = L.filter(x => x === n).length; opts.push(k + ":" + n); labs.push(AA4.SKILLS[k].en + " " + n + (c > 1 ? ` (1 of ${c})` : "")); }
+    }
+    if (!opts.length) return;
+    if (opts.length === 1) return OPS.skillOffGo(ctx, Object.assign({}, op, { answer: opts }));
+    return AA4.ask(ctx, { seat: op.by, kind: "pick", options: opts, labels: labs, auto: false, reason: "Choose 1 skill of " + AA4.cardName(ctx.db.card(S.cards[AA4.topOf(S.chars[op.ch])].key)) + " — it is negated", then: [{ op: "skillOffGo", ch: op.ch, until: op.until, e: op.e }] });
   };
-  OPS.skillOffGo = (ctx, op) => { const id = (op.answer || [])[0]; if (!id || !ctx.S.chars[op.ch]) return; mod(ctx, op.e, { to: { ch: op.ch }, key: "skill", op: "remove", value: { id }, until: op.until }); ctx.emit({ e: "note", text: "Skill negated: " + AA4.SKILLS[id].en }); };
+  OPS.skillOffGo = (ctx, op) => {
+    const a = String((op.answer || [])[0] || ""), i = a.indexOf(":"), id = i < 0 ? a : a.slice(0, i), x = i < 0 ? null : +a.slice(i + 1);
+    if (!id || !AA4.SKILLS[id] || !ctx.S.chars[op.ch]) return;
+    mod(ctx, op.e, { to: { ch: op.ch }, key: "skill", op: "remove", value: x == null ? { id } : { id, one: true, x }, until: op.until });
+    ctx.emit({ e: "note", text: "Skill negated: " + AA4.SKILLS[id].en + (x == null ? "" : " " + x) });
+  };
   /** A3-EP EP386 (Revise#215): "目標にセットされているパワーカード全てを、目標以外のあなたの任意のあなたの支配キャラクターX体に1枚ずつセットする" — choose X other Controlled Characters; one power card each (X = the target's power; fewer when there are fewer characters) */
   A.powerSpread = (ctx, s, e, r) => {
     const S = ctx.S, t = chars(r)[0]; if (!t || !S.chars[t]) return;
@@ -1085,11 +1128,11 @@
       you are attacked and nobody guards yet: they guard together. No cost is paid. */
   A.massDeclarePick = (ctx, s, e) => {
     const S = ctx.S, b = S.battle, n = nOf(s, e);
-    const guard = !!(b && b.kind === "attack" && !b.guard && b.target && b.target.seat === e.seat && b.target.ch == null);
+    const guard = !s.attackOnly && !!(b && b.kind === "attack" && !b.guard && b.target && b.target.seat === e.seat && b.target.ch == null);
     if (n <= 0 || (b && !guard)) return;
     const opts = AA4.controlledOf(S, e.seat).filter(id => !S.chars[id].flags.tapped && !(guard ? AA4.charStats(S, ctx.db, id).noGuard : AA4.charStats(S, ctx.db, id).noAttack));
     if (!opts.length) return;
-    return AA4.ask(ctx, { seat: e.seat, kind: "cards", options: opts.map(id => AA4.topOf(S.chars[id])), min: 0, max: Math.min(n, opts.length), auto: false, reason: guard ? `Choose up to ${Math.min(n, opts.length)} characters: they guard together` : `Choose up to ${Math.min(n, opts.length)} characters: they attack together`, then: [{ op: guard ? "massGuardGo" : "massAttackAsk", seat: e.seat }] });
+    return AA4.ask(ctx, { seat: e.seat, kind: "cards", options: opts.map(id => AA4.topOf(S.chars[id])), min: s.exact ? Math.min(n, opts.length) : 0, max: Math.min(n, opts.length), auto: false, reason: guard ? `Choose up to ${Math.min(n, opts.length)} characters: they guard together` : `Choose ${s.exact ? "" : "up to "}${Math.min(n, opts.length)} character${Math.min(n, opts.length) === 1 ? "" : "s"}: they attack together${s.share ? ", at no cost, and share their skills" : ""}`, then: [{ op: guard ? "massGuardGo" : "massAttackAsk", seat: e.seat, share: !!s.share, card: e.card || null }] });
   };
   OPS.massGuardGo = (ctx, op) => {
     const S = ctx.S, b = S.battle, l = (op.answer || []).map(id => AA4.charOfCard(S, id)).filter(Boolean).map(c => c.id);
@@ -1102,11 +1145,16 @@
     if (!cards.length || S.battle) return;
     const opps = AA4.living(S).filter(x => x !== op.seat);
     if (!opps.length) return;
-    if (!op.cards && opps.length > 1) return AA4.ask(ctx, { seat: op.seat, kind: "pick", options: opps.map(String), labels: opps.map(x => S.players[x].name), reason: "Choose the player they attack", then: [{ op: "massAttackAsk", seat: op.seat, cards }] });
+    if (!op.cards && opps.length > 1) return AA4.ask(ctx, { seat: op.seat, kind: "pick", options: opps.map(String), labels: opps.map(x => S.players[x].name), reason: "Choose the player they attack", then: [{ op: "massAttackAsk", seat: op.seat, cards, share: !!op.share, card: op.card || null }] });
     const t = op.cards ? +((op.answer || [])[0]) : opps[0], l = cards.map(id => AA4.charOfCard(S, id)).filter(Boolean).map(c => c.id);
     if (!l.length || !S.players[t]) return;
     OPS.battleDeclared(ctx, { d: { kind: "attack", seat: op.seat, ch: l[0], target: { seat: t }, boost: 0, paid: 0, paidKeys: [] } });
     if (l.length > 1 && S.battle && !S.raid) OPS.raidGo(ctx, { seat: op.seat, ch: l[0], target: { seat: t }, free: true, answer: l.slice(1).map(id => AA4.topOf(S.chars[id])) });
+    if (op.share && S.battle) {   // "レスポンス終了時まで、対象はスキルを共有する" (A4-04 0677 ヴィーナスエクスプレス, Revise#450): each attacker has the others' skills until the battle ends
+      const sk = l.map(id => Object.entries(AA4.charStats(S, ctx.db, id).skills).filter(([, x]) => x));
+      const label = op.card && S.cards[op.card] ? AA4.cardName(ctx.db.card(S.cards[op.card].key)) : "Shared skills";
+      l.forEach((id, i) => { const have = new Set(sk[i].map(([k]) => k)); for (let j = 0; j < l.length; j++) if (j !== i) for (const [k, x] of sk[j]) if (!have.has(k) && AA4.SKILLS[k] && typeof x !== "object") { have.add(k); AA4.addMod(ctx, { src: { seat: op.seat, card: op.card || null, ch: null, label }, to: { ch: id }, key: "skill", op: "grant", value: { id: k, x }, until: "battle" }); } });
+    }
   };
   /** 0377 / PR054 (Revise#364): "目標の≪プレイヤー1人≫に5ダメージを与える。そのダメージ判定で指定したカード名称のカードが出た場合、この手順をもう一度行う" (at most 10 times) */
   A.damageNameRepeat = (ctx, s, e, r) => {
@@ -2214,6 +2262,7 @@
   /** A4-04 0711: a class of the target is named — Intercept, ±0/+X/+X (X = your Controlled Characters with that class); X ≥ 10: Breakthrough, Initiative */
   A.classRally = (ctx, s, e, r) => {
     const S = ctx.S, id = chars(r)[0]; if (!id || !S.chars[id]) return;
+    if (s.decl && S.effIcon) return OPS.classRallyGo(ctx, { answer: [S.effIcon], e: { seat: e.seat, card: e.card, ch: e.ch, eid: e.eid }, ch: id, until: s.until || "turn", big: s.big });   // the class named at the declaration (Revise#431)
     const icons = [...new Set(AA4.charStats(S, ctx.db, id).icons || [])]; if (!icons.length) return;
     const count = ic => AA4.controlledOf(S, e.seat).filter(c => (AA4.charStats(S, ctx.db, c).icons || []).includes(ic)).length;
     return AA4.ask(ctx, { seat: e.seat, kind: "pick", options: icons, labels: icons.map(i => `${i} (X = ${count(i)})`), reason: `${srcLabel(ctx, e)}: name a class of the target`, then: [{ op: "classRallyGo", e: { seat: e.seat, card: e.card, ch: e.ch, eid: e.eid }, ch: id, until: s.until || "turn", big: s.big }] });
@@ -2701,6 +2750,7 @@
     return AA4.ask(ctx, { seat: e.seat, kind: "cards", options: opts, min: 1, max: 1, reason: "Choose 1 power card of your Controlled Characters: it goes back to your hand", then: [{ op: s.dest === "discard" ? "toDiscard" : "toHand" }] });
   };
   A.pickIcon = (ctx, s, e) => {
+    if (s.decl && ctx.S.effIcon) return;   // named when the card was declared (Revise#431): resolveTop put it back
     ctx.S.effIcon = null;
     const all = [...new Set(ctx.db.all().flatMap(c => c.icons || []))].sort();
     return AA4.ask(ctx, { seat: e.seat, kind: "pick", options: all, auto: false, reason: s.reason || "Choose a class", then: [{ op: "pickIconSet" }] });
@@ -2888,7 +2938,7 @@
   };
   OPS.oppCharOwnerGo = (ctx, op) => { const S = ctx.S, ch = (op.answer || [])[0] && AA4.charOfCard(S, op.answer[0]); if (!ch) return; const o = ch.owner; AA4.damageChar(ctx, ch.id, { normal: op.n, mental: 0, from: op.from }); AA4.damagePlayer(ctx, o, { normal: op.n, mental: 0 }, { from: op.from, fromSeat: op.seat }); };
   /** "目標は本来の攻撃力を失い、目標のパワーに等しい精神攻撃力を得る" (Revise#140) */
-  A.mentalAtkFromPower = (ctx, s, e, r) => { for (const ch of chars(r)) if (ctx.S.chars[ch]) { mod(ctx, e, { to: { ch }, key: "atMental", op: "set", value: true, until: s.until || "main" }); mod(ctx, e, { to: { ch }, key: "at", op: "set", value: ctx.S.chars[ch].power.length, until: s.until || "main" }); } };
+  A.mentalAtkFromPower = (ctx, s, e, r) => { for (const ch of chars(r)) if (ctx.S.chars[ch]) { mod(ctx, e, { to: { ch }, key: "atMental", op: "set", value: true, until: s.until || "main" }); mod(ctx, e, { to: { ch }, key: "at", op: "set", value: { x: { power: "self", ofTo: true }, sign: 1 }, until: s.until || "main" }); } };   // live: it follows the power cards (Revise#440)
   /** "目標の≪コストX以下の…≫を捨て札する" with X known only now (S.effLast) */
   A.discardIfCost = (ctx, s, e, r) => { const S = ctx.S, x = +S.effLast || 0; for (const t of r) { const id = t.card || (t.ch && S.chars[t.ch] && AA4.topOf(S.chars[t.ch])); const inf = id && S.cards[id] ? ctx.db.card(S.cards[id].key) || {} : null; if (inf && (inf.cost === "X" ? 0 : +inf.cost || 0) <= x) { if (t.ch) AA4.defeat(ctx, t.ch, { why: "discarded" }); else AA4.moveCard(ctx, id, { z: "discard" }); } } };
   /** "あなたの支配エリアのネームレベルキャラクター1人を捨て札する。その後、目標…" */
@@ -3532,11 +3582,13 @@
     if ((s.dest === "powerT" || s.dest === "powerSelf") && !(onCh && S.chars[onCh])) return;
     const then = onCh ? [{ op: "toPowerOn", ch: onCh }] : s.dest === "active" ? [{ op: "toActive" }] : s.dest === "perm" ? [{ op: "pickedPerm", seat: e.seat, opts: s.permOn === "evCh" ? [e.evCh].filter(x => x && S.chars[x]) : s.permOn === "self" ? [e.ch].filter(x => x && S.chars[x]) : null }] : [{ op: s.dest === "discard" ? "toDiscard" : s.dest === "back" ? "toBack" : s.dest === "deckTop" ? "toDeckTop" : s.dest === "deckBottom" ? "toDeckBottom" : s.dest === "deckShuffle" ? "toDeckShuffle" : "toHand", seat: e.seat }];
     if (s.n === "all") { AA4.enqueue(S, then.map(o => Object.assign({}, o, { answer: opts })), true); return; }
+    if (s.reveal) then.unshift({ op: "showPicked", seat: e.seat });   // "…カードを1枚選び、対戦相手に見せる" (A3-20 2763, Revise#449)
     if (s.storeFactor) then.unshift({ op: "factorLast" });   // EP199 (Revise#207): "Xはこの効果で捨て札したカードの必要ファクターに等しい"
     if (s.distinct) { const inner = then.slice(); then.length = 0; then.push({ op: "uniqThen", by: s.distinct, then: inner }); }
     AA4.revealTo(S, opts, e.seat);   // the cards it may choose are shown to the chooser
     return AA4.ask(ctx, { seat: e.seat, kind: "cards", options: opts, min: s.upTo ? 0 : n, max: n, reason: `Choose ${s.upTo ? "up to " : ""}${n} from ${s.owner === "you" || !s.owner ? "your" : "a"} ${zones.map(x => (x === "damage" ? "Damage Pile" : x === "deck" ? "Deck" : "Discard Pile")).join(" / ")}`, then });
   };
+  OPS.showPicked = (ctx, op) => { const ids = (op.answer || []).filter(id => ctx.S.cards[id]); if (ids.length) { AA4.revealTo(ctx.S, ids, "all"); ctx.emit({ e: "revealed", seat: op.seat, cards: ids.slice(), keys: ids.map(id => ctx.S.cards[id].key) }); } };
   /** Revise#180: keep one card per name / faction of the picked cards, then go on */
   OPS.uniqThen = (ctx, op) => {
     const S = ctx.S, seen = new Set(), keep = (op.answer || []).filter(id => { const inf = ctx.db.card(S.cards[id].key) || {}, k = op.by === "faction" ? inf.faction || "" : inf.name || inf.jp; if (seen.has(k)) return false; seen.add(k); return true; });
@@ -3747,7 +3799,7 @@
     const opts = ["E.G.O.", "Arayashiki", "WIZ-DOM", "Darklore", "Polestar Empire", "Eraser"];
     return AA4.ask(ctx, { seat: e.seat, kind: "pick", options: opts, auto: false, reason: `${srcLabel(ctx, e)}: name a faction — its characters get +${+e.x || 0} to every stat`, then: [{ op: "factionAllStatsGo", e, until: s.until || "main" }] });
   };
-  OPS.factionAllStatsGo = (ctx, op) => { const f = (op.answer || [])[0], x = +op.e.x || 0; if (!f || !x) return; for (const key of ["se", "at", "de"]) mod(ctx, op.e, { to: { all: { faction: f } }, key, op: "add", value: x, until: op.until }); };
+  OPS.factionAllStatsGo = (ctx, op) => { const f = (op.answer || [])[0], x = +op.e.x || 0; if (!f || !x) return; for (const key of ["se", "atAny", "de"]) mod(ctx, op.e, { to: { all: { faction: f } }, key, op: "add", value: x, until: op.until }); };   // "+X/+X・+(X)/+X" (Revise#450, Pack's report on 1206): a mental-Attack character gets +(X), the others +X
   /** A3-09 1488 (Revise#256): every player sets a card from the top of their deck as a power card on each of their attacking / guarding
       Controlled Characters; then every attack declaration is cancelled and every declared or lasting Project / Fast card goes back to its owner's hand. */
   A.battleRecall = (ctx, s, e) => {

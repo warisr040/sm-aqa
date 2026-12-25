@@ -283,12 +283,12 @@ server.listen(0, async () => {
   { const sb = await p.$eval('.ctl.top .ctlsit .sitbar', b => { const r = [...b.children].map(x => x.getBoundingClientRect().top); return { words: [...b.children].map(x => x.textContent), oneRow: r.every(t => Math.abs(t - r[0]) < 2), first: (() => { const g = document.querySelector('.ctl.top [data-act=gameMenu]').getBoundingClientRect(); return b.getBoundingClientRect().top >= g.bottom - 1; })(), colors: [...b.children].map(x => getComputedStyle(x).color) }; });
     check(sb.words.join() === "Build,Interfere,Conflict,Engage" && sb.oneRow && sb.first && new Set(sb.colors).size === 4, "Game Situation (Revise#206 / #207): one row under the option buttons, short words, a colour each: " + JSON.stringify(sb)); }
   await p.keyboard.press('Escape'); await p.waitForTimeout(100);   // the Game options side bar covers the panel (Revise#207: the situation row is in the panel)
-  await p.click('.sitbar [data-v=interfering]'); await p.waitForTimeout(1600);
+  await p.click('.sitbar [data-v=interfering]'); await p.waitForTimeout(500);
   const pop = await p.$eval('#sitPop', d => d.textContent).catch(() => "");
   check(/declares Interfere/.test(pop), "declared → pop-up “… declares Interfere”: " + pop.slice(0, 60));
   await p.screenshot({ path: SHOTS + '/16-situation-pop.png' });
-  await p.waitForTimeout(3800);
-  check(await p.$('#sitPop') === null, "pop-up gone after 5 s");
+  await p.waitForTimeout(1400);
+  check(await p.$('#sitPop') === null, "pop-up gone after its 1 s (Revise#435)");
   await p.hover('.ctl.top .ctlsit .lhelp'); await p.waitForTimeout(200);
   const tip = await p.$eval('.ctl.top .ctlsit .lhtxt', d => getComputedStyle(d).display !== 'none' ? d.textContent : "").catch(() => "");
   check(/Interfering/.test(tip) && /Not Skip/.test(tip) && /Game options → Skip/.test(tip), "Game Situation “?” (Revise#212): the situation now; the full table is in Game options → Skip: " + tip.slice(0, 80));
@@ -501,7 +501,7 @@ server.listen(0, async () => {
   await T.waitForTimeout(200);
   const mid = await T.evaluate(() => Object.keys(TB.ui.log.state.chars).length);
   await T.click('[data-act=undo]'); await T.waitForTimeout(300);
-  { const pop = await O.$('.modal.undopop'); log('undo pop-up on the other tab', !!pop); if (pop) { await O.screenshot({ path: SHOTS + '/15-undo-pop.png' }); await O.click('.modal.undopop [data-act=undoYes]'); await T.waitForTimeout(300); } }
+  { const pop = await O.$('.modal.undopop'); log('undo pop-up on the other tab', !!pop); check(!pop, "“Undo — ask me to agree” is OFF by default: the other tab is not asked (Revise#434)"); if (pop) { await O.screenshot({ path: SHOTS + '/15-undo-pop.png' }); await O.click('.modal.undopop [data-act=undoYes]'); await T.waitForTimeout(300); } }
   const after = await T.evaluate(() => Object.keys(TB.ui.log.state.chars).length), afterO = await O.evaluate(() => Object.keys(TB.ui.log.state.chars).length);
   log('undo chars', before, mid, after, 'other tab', afterO);
   // field effect by hand
@@ -557,7 +557,7 @@ server.listen(0, async () => {
     if (await T.$('#gameDrawer [data-act=holdDefault]:not(.on)')) { await T.click('#gameDrawer [data-act=holdDefault]'); await T.waitForTimeout(200); }
     const rows = await T.$$eval('#gameDrawer .holdmenu .optrow', rs => rs.map(r => r.textContent.replace(/\s+/g, "")));
     check(rows.length === 7, "Hold: 7 switches (Aggressive, Attack/Guard, Project, Fast, Effect, Break/Permanent, Undo — Revise#207): " + rows.length);
-    check(JSON.stringify(rows) === JSON.stringify(["OFFAggressive", "ONAttack/Guard", "ONProject", "ONFast", "ONEffect", "OFFBreak/Permanent", "ONUndo—askmetoagree"]), "Hold default (Revise#205): Aggressive OFF, Attack/Guard ON, Project ON, Fast/Effect ON, Break/Permanent OFF: " + rows.join(","));
+    check(JSON.stringify(rows) === JSON.stringify(["OFFAggressive", "ONAttack/Guard", "ONProject", "ONFast", "ONEffect", "OFFBreak/Permanent", "OFFUndo—askmetoagree"]), "Hold default (Revise#205; Undo OFF since Revise#434): Aggressive OFF, Attack/Guard ON, Project ON, Fast/Effect ON, Break/Permanent OFF, Undo OFF: " + rows.join(","));
     check(await T.$$eval('#gameDrawer .holdmenu .optline', ls => ls.every(l => l.querySelector('.lhelp') && !l.querySelector('.optrow small'))), "each Hold switch: no explanation line, a “?” instead");
     check(await T.$('#gameDrawer .holdmenu') !== null && await T.$('.bh .hsize #sizeBar') === null, "Hold is in Game options when Game Situation is OFF; Size is no longer at the field head (Revise#225)");
     await T.click('#gameDrawer .holdmenu [data-type=project]'); await T.waitForTimeout(200);

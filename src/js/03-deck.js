@@ -163,11 +163,12 @@ const listTotal = l => l.reduce((a, e) => a + e.n, 0);
 let sortables = [];
 function renderDeck() {
   arrangeDeck();
-  const t = deckTotal(), ok = t >= LIMITS.min && t <= LIMITS.deck;
+  const t = deckTotal(), st = t === LIMITS.deck ? "full" : t > LIMITS.deck ? "over" : "under";   // Pack (Revise#445): 60 = green · more = red · fewer = yellow
   $("tabDeck").textContent = t;
   $("segDeck").textContent = `Deck ${t} / ${LIMITS.deck}`;
-  $("summary").innerHTML = `<div class="total ${ok ? "ok" : "low"}"><b>${t}</b><small>/ ${LIMITS.deck}</small>
-      <span>${ok ? `Ready (${LIMITS.min}–${LIMITS.deck} cards)` : t > LIMITS.deck ? `${t - LIMITS.deck} over ${LIMITS.deck} (no limit)` : `Add ${LIMITS.min - t} more to reach ${LIMITS.min}`}</span></div>
+  $("summary").innerHTML = `<div class="total ${st}"><b>${t}</b><small>/ ${LIMITS.deck}</small>
+      <span>${st === "full" ? `Full deck (${LIMITS.deck} cards)` : st === "over" ? `${t - LIMITS.deck} over ${LIMITS.deck} (no limit)` : t >= LIMITS.min ? `${LIMITS.deck - t} under ${LIMITS.deck} (legal from ${LIMITS.min})` : `Add ${LIMITS.min - t} more to reach ${LIMITS.min}`}</span>
+      <i class="deckbar" role="img" aria-label="Deck ${t} of ${LIMITS.deck} cards" style="--p:${Math.min(100, (t / LIMITS.deck) * 100)}%"></i></div>
     <div class="catsum">${CATS.map(C => `<span class="cpill" style="--c:${C.color}"><i></i><span class="full">${C.id}</span><span class="short">${C.short}</span><b>${catTotal(C.id)}</b></span>`).join("")}</div>${naCount() ? `<span class="nalegend" title="The Game Table can't run these cards fully by itself yet — use By hand for the rest">Red frame: ${naCount()} not automatic in the Game Table</span>` : ""}`;
 
   const w = UI.mode === "fit" ? 200 : 440;

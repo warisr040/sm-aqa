@@ -79,6 +79,7 @@
       if (AA4.searchOf(S, db, seat, card)) add({ t: "search", card });
     }
     for (const card of p.zones.damage) if (AA4.dmgPlayable(S, db, seat, card)) add({ t: "declare", kind: "set", card });
+    if (AA4.deckPlayOn(S, db, seat)) { const seen = new Set(); for (const card of p.zones.deck) { const k = S.cards[card].key; if (seen.has(k) || !AA4.deckPlayable(S, db, seat, card)) continue; seen.add(k); add({ t: "declare", kind: "set", card }); } }   // 世界 ×4 (Revise#449): one copy of each card name is enough
     for (const ch of AA4.charsOf(S, seat).concat(AA4.puppetsOf ? AA4.puppetsOf(S, seat) : [])) {
       const c = S.chars[ch];
       for (const card of [AA4.topOf(c)].concat(c.perm)) AA4.effectsOf(S, db, ch, card).forEach((ef, i) => {

@@ -1,0 +1,30 @@
+/* Card List: an open class-icon / skill / faction panel closes when the user turns to the cards (Pack, Revise#451): node tests/filter_panel_ui.js */
+const { chromium } = require("playwright"); const http = require("http"), fs = require("fs"), path = require("path");
+const root = path.join(__dirname, "..", "dist", "aquarian-age-helper");
+const server = http.createServer((q, r) => { const p = path.join(root, decodeURIComponent(q.url.split("?")[0])); fs.readFile(p, (e, d) => { if (e) { r.writeHead(404); r.end(); } else { r.writeHead(200, { "content-type": p.endsWith(".js") ? "text/javascript" : p.endsWith(".css") ? "text/css" : "text/html" }); r.end(d); } }); });
+let fails = 0; const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) fails++; };
+server.listen(0, async () => {
+  const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 1446, height: 910 }, reducedMotion: "reduce" });
+  await ctx.route(/drive\.google|googleusercontent|fonts\.|gstatic|cdnjs|firebase/, r => r.abort());
+  const q = await ctx.newPage(); const errs = []; q.on("pageerror", e => errs.push(String(e)));
+  await q.goto(`http://localhost:${server.address().port}/index.html`); await q.waitForTimeout(1500);
+  await q.click('button:has-text("Card List")'); await q.waitForTimeout(500);
+  const st = () => q.evaluate(() => ({ box: !document.getElementById("fbox").hidden, k: !document.getElementById("kpanel").hidden, sk: !document.getElementById("skpanel").hidden, f: !document.getElementById("fpanel").hidden, checked: document.querySelectorAll("#kpanel input:checked").length }));
+  const openIcons = async () => { await q.click("#klassBtn"); await q.waitForTimeout(200); };
+  await openIcons(); await q.click("#kpanel input[type=checkbox]"); await q.waitForTimeout(400);
+  let s = await st(); ok(s.k && s.checked === 1, "the class-icon panel is open and stays open while icons are checked");
+  await q.mouse.move(700, 300); await q.mouse.wheel(0, 200); await q.waitForTimeout(300);
+  s = await st(); ok(s.k, "turning the wheel over the panel itself keeps it open");
+  await q.evaluate(() => scrollTo(0, 0)); await q.waitForTimeout(200);
+  await q.mouse.move(700, 880); await q.mouse.wheel(0, 600); await q.waitForTimeout(400);
+  s = await st(); ok(!s.k && s.box && s.checked === 1, "turning the wheel over the cards closes the panel; the filter rows and the checked icon stay");
+  await openIcons(); s = await st(); ok(s.k, "the chip opens it again");
+  await q.keyboard.press("Escape"); await q.waitForTimeout(200); s = await st(); ok(!s.k, "Escape closes it");
+  await q.click("#skillBtn"); await q.waitForTimeout(200); s = await st(); ok(s.sk, "the skill panel opens");
+  await q.mouse.click(700, 890); await q.waitForTimeout(300); s = await st(); ok(!s.sk, "a click outside the filter box closes it");
+  await q.keyboard.press("Escape"); await q.waitForTimeout(300); await q.evaluate(() => { const c = document.querySelector("#sheet:not([hidden]) [data-close], #sheet:not([hidden]) .close"); if (c) c.click(); }); await q.waitForTimeout(200);
+  await openIcons(); await q.click("#fToggle"); await q.waitForTimeout(300); s = await st(); ok(!s.box, "“Filters & Sort” folds the whole filter box");
+  await q.click("#fToggle"); await q.waitForTimeout(300); s = await st(); ok(s.box && !s.k, "…and unfolds it again, with the panel closed");
+  ok(!errs.length, "no page error" + (errs.length ? ": " + errs[0] : ""));
+  await b.close(); server.close(); console.log(fails ? fails + " failed" : "all passed"); process.exit(fails ? 1 : 0);
+});
