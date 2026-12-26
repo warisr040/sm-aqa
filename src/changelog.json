@@ -1,5 +1,16 @@
 [
  {
+  "v": "6.02",
+  "date": "2026-12-26",
+  "title": "Story in Japanese and English, with longer chapters",
+  "items": [
+   "Every point of the main story, Saga 1–4, is now in Japanese with the English below it (Pack, Revise#455). Both are our own summary, not the original wording.",
+   "The chapters are longer. The six serials of 2010–2011 are now told part by part.",
+   "New button <b>Read the original (Japanese)</b>: where Broccoli's own page was saved, it opens the real text in the Internet Archive.",
+   "Each Saga page has a list of its chapters at the top."
+  ]
+ },
+ {
   "v": "6.01",
   "date": "2026-12-25",
   "title": "Story opens much faster",
