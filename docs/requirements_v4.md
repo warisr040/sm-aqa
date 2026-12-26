@@ -3048,3 +3048,9 @@ Revise#455 (Pack, 2026-12-26: "for story, can you provide full contents in the s
 - a.ro "Read the original (Japanese)" ×44 → web.archive.org, new tab. Part 3 of Tower of Will was never saved, so it has no button.
 - details.jump on the four Saga pages; #e-<chapter> opens the Saga page and scrolls to the chapter.
 - Test: tests/story_ui.js (pairs, buttons, chapter list).
+
+Revise#456 (Pack, 2026-12-26: "make story the open page which anyone can access" · "put it to the first page too") — v6.03.
+- #hdrStory and #homeStory are shown to every visitor. data-member and its line in 08-account.js hdr() are removed. This replaces the "only while logged in" part of Revise#453 / #454.
+- #homeStoryTop (a.hmanual.hstory): Story banner on Home between the welcome box and "How to use".
+- story.html is unchanged (robots noindex stays).
+- Test: tests/story_ui.js.

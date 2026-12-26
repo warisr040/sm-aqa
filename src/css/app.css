@@ -1366,6 +1366,8 @@ main > section.wrap::before{content:"";position:absolute;inset:-20px 0 auto;heig
 .hmanual b{font:800 18px var(--f-display)}
 .hmanual span{flex:1 1 240px;color:var(--muted);font-size:14px;line-height:1.5}
 .hmanual i{font-style:normal;font-weight:700;padding:6px 16px;border-radius:999px;background:var(--gilt);color:#1b1440}
+.hstory{margin-top:14px;background:linear-gradient(90deg,rgba(255,150,210,.26),rgba(160,130,255,.16));border-color:rgba(255,190,225,.75)}   /* Revise#456: Story banner under the welcome text */
+.hstory b span{color:var(--gilt);font-size:inherit;margin-right:4px}
 .hmanual:hover,.hmanual:focus-visible{border-color:var(--gilt);outline:none;background:linear-gradient(90deg,rgba(90,170,255,.4),rgba(140,206,255,.2))}
 
 /* a card that is played as another card (PR326 – PR329, Revise#432) */

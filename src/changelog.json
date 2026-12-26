@@ -1,5 +1,14 @@
 [
  {
+  "v": "6.03",
+  "date": "2026-12-26",
+  "title": "Story is open for everyone",
+  "items": [
+   "The <b>Story</b> button and the Story card are now shown to every visitor; no login is needed (Pack, Revise#456).",
+   "New Story banner on the Home page, right under the welcome text."
+  ]
+ },
+ {
   "v": "6.02",
   "date": "2026-12-26",
   "title": "Story in Japanese and English, with longer chapters",

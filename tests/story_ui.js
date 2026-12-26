@@ -1,4 +1,4 @@
-/* Story (Pack, Revise#453 / #454): the button and the Home card are shown only while logged in; story.html opens at once for everybody,
+/* Story (Pack, Revise#453 – #456): the button, the Home banner and the Home card are shown to every visitor; story.html opens at once for everybody,
    without the login service or the database. python3 build.py && node tests/story_ui.js */
 const { chromium } = require("playwright"); const http = require("http"), fs = require("fs"), path = require("path");
 const root = path.join(__dirname, "..", "dist", "aquarian-age-helper");
@@ -25,24 +25,26 @@ server.listen(0, async () => {
     const q = await ctx.newPage(), errs = [], asked = []; q.asked = asked; q.on("request", r => { if (/firebase/.test(r.url())) asked.push(r.url()); }); q.on("pageerror", e => errs.push(String(e))); q.errs = errs;
     await q.goto(base + page); await q.waitForTimeout(1200); return q;
   };
-  const seen = q => q.evaluate(() => ["hdrStory", "homeStory"].map(i => { const e = document.getElementById(i); return !!(e && e.offsetParent); }).join());
+  const seen = q => q.evaluate(() => ["hdrStory", "homeStoryTop", "homeStory"].map(i => { const e = document.getElementById(i); return !!(e && e.offsetParent); }).join());
   const shown = q => q.evaluate(() => [...document.querySelectorAll("section.pg")].filter(x => x.offsetParent).map(x => x.id).join());
 
   let q = await open("none", "index.html");
-  ok(await seen(q) === "false,false", "logged out: no Story button and no Story card");
+  ok(await seen(q) === "true,true,true", "logged out: the Story button, the Home banner and the Home card are shown");
+  await q.click("#homeStoryTop"); await q.waitForURL(/story\.html/); await q.waitForTimeout(500); ok(await shown(q) === "home", "logged out: the Home banner opens the story");
   ok(!q.errs.length, "no page error" + (q.errs[0] ? ": " + q.errs[0] : ""));
   q = await open("pending", "index.html");
-  ok(await seen(q) === "false,false", "a login without an account: no Story button and no Story card");
+  ok(await seen(q) === "true,true,true", "a login without an account: Story is shown too");
   q = await open("ok", "index.html");
-  ok(await seen(q) === "true,true", "logged in: the Story button and the Home card are shown");
+  ok(await seen(q) === "true,true,true", "logged in: Story is shown");
   ok(await q.evaluate(() => [...document.querySelectorAll(".tabs [data-tab]")].map(x => x.dataset.tab).join()) === "home,cards,rules,deck,table,changelog", "the six tabs are unchanged");
   for (const t of ["cards", "rules", "deck", "changelog", "home"]) { await q.click(`.tabs [data-tab="${t}"]`); await q.waitForTimeout(250); ok(await q.evaluate(t => !document.getElementById("p-" + t).hidden, t), "tab opens: " + t); }
   ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no sideways scrolling on a computer");
   ok(!q.errs.length, "no page error" + (q.errs[0] ? ": " + q.errs[0] : ""));
   await q.click("#hdrStory"); await q.waitForURL(/story\.html/); await q.waitForTimeout(700);
   ok(await shown(q) === "home", "the Story button opens the story");
-  q = await open("ok", "index.html", { width: 390, height: 844 });
-  ok(await seen(q) === "true,true" && await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "phone: Story is shown and the page does not scroll sideways");
+  q = await open("none", "index.html", { width: 390, height: 844 });
+  ok(await q.evaluate(() => document.getElementById("homeStoryTop").getBoundingClientRect().bottom <= innerHeight), "phone: the Story banner is on the first screen");
+  ok(await seen(q) === "true,true,true" && await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "phone: Story is shown and the page does not scroll sideways");
   if (process.env.SHOTS) await q.screenshot({ path: path.join(process.env.SHOTS, "home-phone.png") });
   await q.click("#homeStory a"); await q.waitForURL(/story\.html/); await q.waitForTimeout(500);
   ok(await shown(q) === "home", "phone: the Home card opens the story");

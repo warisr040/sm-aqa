@@ -189,7 +189,6 @@
     b.innerHTML = h ? `<img class="ti ti-img" alt="" src="${esc(avatarSrc(h.avatar))}" width="24" height="24"><span class="nm">${esc(h.name)}</span>`
       : `<svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.6" r="4" fill="#9fd4ff" stroke="#f4f7ff" stroke-width="1.3"/><path d="M4.6 20.2c.8-4 3.8-6.2 7.4-6.2s6.6 2.2 7.4 6.2" fill="#6fb8ff" stroke="#f4f7ff" stroke-width="1.3" stroke-linecap="round"/></svg><span class="nm">Log in</span>`;
     b.title = h ? `Account: ${h.name} (ID ${h.id})` : "Account — log in to keep your decks online";
-    document.querySelectorAll("[data-member]").forEach(el => { el.hidden = !h; });   // Revise#453 / #454: the Story button and card are shown only while logged in; the page itself is open
     if ($("acctPop")) menu(true);
   }
   function menu(refresh) {
