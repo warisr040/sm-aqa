@@ -53,7 +53,7 @@ server.listen(0, async () => {
   ok(!q.asked.length, "it asks nothing of the login service or the database"); ok(!q.errs.length, "no page error" + (q.errs[0] ? ": " + q.errs[0] : ""));
   const n = await q.evaluate(() => document.querySelectorAll("section.pg").length); ok(n > 300, "all pages are there: " + n);
   ok(await q.evaluate(() => [...document.querySelectorAll(".pg.on a[href^='#']")].every(a => document.getElementById(a.getAttribute("href").slice(1)))), "the links of the first page lead somewhere");
-  ok(await q.evaluate(() => /noindex/.test((document.querySelector("meta[name=robots]") || {}).content)), "search engines are asked not to list it");
+  ok(await q.evaluate(() => !document.querySelector("meta[name=robots]") && document.querySelectorAll("link[rel=canonical][href='https://sm-aqa.netlify.app/story']").length === 1 && document.querySelector("meta[name=description]").content.length > 60), "search engines may list it: description and one address");
   await q.fill("#q", "aika"); await q.waitForTimeout(200); ok(await q.evaluate(() => document.querySelectorAll("#qr a").length > 0), "the character search works");
   await q.goto(base + "story.html#saga3"); await q.waitForTimeout(500); ok(await shown(q) === "saga3", "a direct link opens its page only");
   /* Revise#455: Japanese above English, buttons to the saved official pages, chapter list */

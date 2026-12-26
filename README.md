@@ -36,7 +36,7 @@ the next merge would replace it. To go back to an older version: Netlify → Dep
 | `src/js/05-sheet.js` | Card details panel, shared click handling |
 | `src/js/06-template.js` | Deck templates (Template #1 Full Deck, Template #2 Characters Only) |
 | `src/js/07-app.js` | Tabs (Home, Card List, Rulebook, Deck Builder, Game Table, Changelog), Home page buttons, phone layout switch, Rules language, keyboard, starry background, start-up |
-| `src/story.html` | Story page (Revise#453 / #454): 333 pages in one file, made by a separate story builder. It is open to everyone, and so are its button, the Home banner and the Home card (Revise#456). The Saga chapters are an own summary in Japanese and English (Revise#455); do not paste original text here |
+| `src/story.html` | Story page (Revise#453 / #454): 333 pages in one file, made by a separate story builder. It is open to everyone, and so are its button, the Home banner and the Home card (Revise#456). Search engines may list it (Revise#457). The Saga chapters are an own summary in Japanese and English (Revise#455); do not paste original text here |
 | `src/partials/help.html` | Deck Builder "How to use" guide (Thai) |
 | `src/rules_content.py` | Bilingual rules guide (JP / EN) |
 | `assets/firebase-config.js` | Firebase web config for online rooms on the Game Table (`window.AA_FIREBASE = {...}`); without it only test rooms work |
