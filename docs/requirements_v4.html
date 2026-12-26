@@ -1995,7 +1995,13 @@ header{position:static}}
 <div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- Measured on the live site: the first opening took 29 s (login service, then 1 MB from the database without compression), the second 1.2 s.</div></div>
 <div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- src/story.html is now the finished page with its text (about 180 KB compressed): no Firebase, no login check. An inline script shows the wanted page as soon as its section has arrived. robots noindex.</div></div>
 <div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- #hdrStory and #homeStory stay hidden for logged-out visitors (data-member, unchanged).</div></div>
-<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- story/ in the database is no longer read by the site.</div></div><div id="empty" class="empty hide">Nothing matches.</div></main></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- story/ in the database is no longer read by the site.</div></div>
+<div class="blk item by-pack" data-sec="s-22" style="--lvl:0"><div class="ln"><a class="ref rvl" id="r-455" href="#r-455">Revise#455</a> (Pack, 2026-12-26: &quot;for story, can you provide full contents in the saga page?&quot; · &quot;i want japanese text written as is and the english translation together&quot; · &quot;yes, all three&quot;) — v6.02.</div></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- The original text is not copied or translated in full (Broccoli&#x27;s copyright; the site and this repository are public). Instead: own summary in Japanese and English, longer chapters, and a button to the original.</div></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- src/story.html: all 50 chapters of Saga 1–4 as pairs, &lt;li&gt;&lt;p lang=&quot;ja&quot;&gt;…&lt;/p&gt;&lt;p&gt;…&lt;/p&gt;&lt;/li&gt; in ul.bi. Serials have one heading per part (.pt).</div></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- a.ro &quot;Read the original (Japanese)&quot; ×44 → web.archive.org, new tab. Part 3 of Tower of Will was never saved, so it has no button.</div></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- details.jump on the four Saga pages; #e-&lt;chapter&gt; opens the Saga page and scrolls to the chapter.</div></div>
+<div class="blk note" data-sec="s-22" style="--lvl:0"><div class="ln">- Test: tests/story_ui.js (pairs, buttons, chapter list).</div></div><div id="empty" class="empty hide">Nothing matches.</div></main></div>
 <footer>Made from docs/requirements_v4.md by tools/requirements_html.py — edit the .md, then run python3 build.py.</footer>
 <script>
 (function(){

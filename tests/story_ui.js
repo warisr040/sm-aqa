@@ -54,6 +54,15 @@ server.listen(0, async () => {
   ok(await q.evaluate(() => /noindex/.test((document.querySelector("meta[name=robots]") || {}).content)), "search engines are asked not to list it");
   await q.fill("#q", "aika"); await q.waitForTimeout(200); ok(await q.evaluate(() => document.querySelectorAll("#qr a").length > 0), "the character search works");
   await q.goto(base + "story.html#saga3"); await q.waitForTimeout(500); ok(await shown(q) === "saga3", "a direct link opens its page only");
+  /* Revise#455: Japanese above English, buttons to the saved official pages, chapter list */
+  const two = await q.evaluate(() => { const L = [...document.querySelectorAll(".bi li")], ja = /[\u3040-\u30ff\u4e00-\u9fff]/; return { n: L.length, bad: L.filter(l => l.children.length !== 2 || l.children[0].lang !== "ja" || !ja.test(l.children[0].textContent) || l.children[1].lang || ja.test(l.children[1].textContent)).length }; });
+  ok(two.n > 600 && !two.bad, "every point is in Japanese, then in English: " + JSON.stringify(two));
+  ok(await q.evaluate(() => [1, 2, 3, 4].every(k => [...document.querySelectorAll("#saga" + k + " .ev")].every(e => e.querySelector(".bi li")))), "no chapter of the four Sagas is empty");
+  const ro = await q.evaluate(() => { const L = [...document.querySelectorAll("a.ro")]; return { n: new Set(L.map(a => a.href)).size, bad: L.filter(a => !/^https:\/\/web\.archive\.org\/web\/\d{14}\/https?:\/\/www\.aquarian-age\.org\//.test(a.href) || a.target !== "_blank" || a.rel !== "noopener").length }; });
+  ok(ro.n === 44 && !ro.bad, "the buttons open the saved official pages in a new tab: " + JSON.stringify(ro));
+  await q.click(".pg.on .jump summary"); await q.click('.pg.on .jump a[href="#e-s3-tower-of-will"]'); await q.waitForTimeout(400);
+  ok(await shown(q) === "saga3" && await q.evaluate(() => { const y = document.getElementById("e-s3-tower-of-will").getBoundingClientRect().top; return y > 40 && y < 140; }), "the chapter list jumps to the chapter on the same page");
+  ok(await q.evaluate(() => [...document.querySelectorAll("a[href^='#']")].every(a => document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1))))), "every link inside the story leads somewhere");
   await q.click(".bar a.back"); await q.waitForTimeout(800); ok(await q.evaluate(() => !!document.getElementById("p-home")), "“← Main page” leads back to the site");
   if (process.env.SHOTS) { q = await open("none", "story.html", { width: 390, height: 844 }); await q.screenshot({ path: path.join(process.env.SHOTS, "story-phone.png") }); }
   if (process.env.SHOTS) { q = await open("ok", "index.html"); await q.evaluate(() => scrollTo(0, 260)); await q.waitForTimeout(300); await q.screenshot({ path: path.join(process.env.SHOTS, "home.png") }); }

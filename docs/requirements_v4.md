@@ -3041,3 +3041,10 @@ Revise#454 (Pack, 2026-12-25: "somehow story opened too slow" · "lets remove th
 - src/story.html is now the finished page with its text (about 180 KB compressed): no Firebase, no login check. An inline script shows the wanted page as soon as its section has arrived. robots noindex.
 - #hdrStory and #homeStory stay hidden for logged-out visitors (data-member, unchanged).
 - story/ in the database is no longer read by the site.
+
+Revise#455 (Pack, 2026-12-26: "for story, can you provide full contents in the saga page?" · "i want japanese text written as is and the english translation together" · "yes, all three") — v6.02.
+- The original text is not copied or translated in full (Broccoli's copyright; the site and this repository are public). Instead: own summary in Japanese and English, longer chapters, and a button to the original.
+- src/story.html: all 50 chapters of Saga 1–4 as pairs, <li><p lang="ja">…</p><p>…</p></li> in ul.bi. Serials have one heading per part (.pt).
+- a.ro "Read the original (Japanese)" ×44 → web.archive.org, new tab. Part 3 of Tower of Will was never saved, so it has no button.
+- details.jump on the four Saga pages; #e-<chapter> opens the Saga page and scrolls to the chapter.
+- Test: tests/story_ui.js (pairs, buttons, chapter list).
