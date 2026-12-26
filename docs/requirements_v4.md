@@ -3054,3 +3054,7 @@ Revise#456 (Pack, 2026-12-26: "make story the open page which anyone can access"
 - #homeStoryTop (a.hmanual.hstory): Story banner on Home between the welcome box and "How to use".
 - story.html is unchanged (robots noindex stays).
 - Test: tests/story_ui.js.
+
+Revise#457 (Pack, 2026-12-26: Story in Google search: "yes, they can") — v6.04.
+- src/story.html: robots noindex removed (replaces that part of Revise#454 / #456). New title, meta description and canonical https://sm-aqa.netlify.app/story (the page answers at /story and /story.html).
+- Test: tests/story_ui.js.
